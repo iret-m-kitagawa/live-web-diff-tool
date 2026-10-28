@@ -88,6 +88,28 @@
     }
     .toolbar-left, .toolbar-right { display: flex; align-items: center; gap: 8px; }
     .toolbar-title { font-weight: bold; color: var(--text-muted); }
+    /* A narrow window used to wrap the button labels onto a second line, spilling the
+       labels out of the 32px bar (from ~1000px down), and below ~850px the bar ran off the
+       right edge. Nothing wraps now, and as the window narrows the bar sheds what it can
+       spare, least needed first: the secondary buttons' words (their icons and tooltips
+       stay), then Copy Diff URL's words, then the title, then the spacing. Preview Rich Diff
+       keeps its label throughout -- it is the one button whose icon alone says too little. */
+    .toolbar { gap: 12px; }
+    .toolbar .btn, .toolbar-title, .toolbar .theme-select { white-space: nowrap; flex-shrink: 0; }
+    @media (max-width: 837px) { .toolbar-title { display: none; } }
+    @media (max-width: 1072px) {
+      #swapBtn .btn-label, .toolbar .view-mode-btn .btn-label, #clearBtn .btn-label { display: none; }
+    }
+    @media (max-width: 947px) {
+      #shareBtn .btn-label { display: none; }
+      #themeSelect { max-width: 104px; }
+    }
+    @media (max-width: 760px) {
+      .toolbar { padding: 0 8px; gap: 6px; }
+      .toolbar-left, .toolbar-right { gap: 4px; }
+      #langSelect, #fileSelect, #fontSizeSelect { margin-left: 0 !important; }
+      .toolbar .btn { padding: 2px 6px; }
+    }
     .theme-select {
       background-color: var(--bg-main); color: var(--text-main); border: 1px solid var(--border-color);
       padding: 2px 6px; border-radius: 4px; font-size: 11px; cursor: pointer; outline: none;
@@ -695,11 +717,11 @@
     <div class="toolbar-right">
       <button class="btn" id="previewBtn" aria-keyshortcuts="Alt+T">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-        <span id="previewBtnLabel">Preview Diff</span>
+        <span id="previewBtnLabel" class="btn-label">Preview Rich Diff</span>
       </button>
-      <button class="btn" id="swapBtn" title="Swap BEFORE and AFTER">
+      <button class="btn" id="swapBtn" title="Swap BEFORE and AFTER" aria-label="Swap">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4L4 8l4 4M4 8h16M16 20l4-4-4-4M20 16H4"/></svg>
-        Swap
+        <span class="btn-label">Swap</span>
       </button>
       <!-- 1-column / split is not a single button showing "what pressing it
            turns into" -- it's two options placed side by side showing which
@@ -707,22 +729,22 @@
            pressing reduces confusion for an operation shared across the 3
            views. -->
       <div class="view-mode-group" role="group" aria-label="Inline / Split">
-        <button class="btn view-mode-btn" id="inlineViewBtn" title="Inline View">
+        <button class="btn view-mode-btn" id="inlineViewBtn" title="Inline View" aria-label="Inline">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="3" y1="12" x2="21" y2="12"/></svg>
-          Inline
+          <span class="btn-label">Inline</span>
         </button>
-        <button class="btn view-mode-btn active" id="splitViewBtn" title="Split View">
+        <button class="btn view-mode-btn active" id="splitViewBtn" title="Split View" aria-label="Split">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="12" y1="3" x2="12" y2="21"/></svg>
-          Split
+          <span class="btn-label">Split</span>
         </button>
       </div>
-      <button class="btn clear-btn" id="clearBtn" title="Clear All">
+      <button class="btn clear-btn" id="clearBtn" title="Clear All" aria-label="Clear">
         <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path fill-rule="evenodd" d="M3.72 3.72a.75.75 0 011.06 0L8 6.94l3.22-3.22a.75.75 0 11-1.06 1.06L9.06 8l3.22 3.22a.75.75 0 11-1.06 1.06L8 9.06l-3.22 3.22a.75.75 0 01-1.06-1.06L6.94 8 3.72 4.78a.75.75 0 010-1.06z"></path></svg>
-        Clear
+        <span class="btn-label">Clear</span>
       </button>
-      <button class="btn share-btn" id="shareBtn" title="Copy URL with current state">
+      <button class="btn share-btn" id="shareBtn" title="Copy URL with current state" aria-label="Copy Diff URL">
         <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path fill-rule="evenodd" d="M7.775 3.275a.75.75 0 001.06 1.06l1.25-1.25a2 2 0 112.83 2.83l-2.5 2.5a2 2 0 01-2.83 0 .75.75 0 00-1.06 1.06 3.5 3.5 0 004.95 0l2.5-2.5a3.5 3.5 0 00-4.95-4.95l-1.25 1.25zm-4.69 9.64a2 2 0 010-2.83l2.5-2.5a2 2 0 012.83 0 .75.75 0 001.06-1.06 3.5 3.5 0 00-4.95 0l-2.5 2.5a3.5 3.5 0 004.95 4.95l1.25-1.25a.75.75 0 00-1.06-1.06l-1.25 1.25a2 2 0 01-2.83 0z"></path></svg>
-        Copy Diff URL
+        <span class="btn-label">Copy Diff URL</span>
       </button>
       <button class="btn" id="settingsBtn" title="Default View" aria-haspopup="true" aria-expanded="false">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09A1.65 1.65 0 008 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06A1.65 1.65 0 004.6 15a1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06A1.65 1.65 0 009 4.6a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06A1.65 1.65 0 0019.4 9c.14.63.7 1.08 1.51 1H21a2 2 0 110 4h-.09c-.81-.08-1.37.37-1.51 1z"/></svg>
@@ -4723,7 +4745,11 @@ html[data-diff-side="before"] [data-diff-value]{ box-shadow: inset 0 0 0 100vmax
 
       diffEditor = monaco.editor.createDiffEditor(document.getElementById('diffEditor'), {
         ...commonOptions, originalEditable: true, readOnly: false, renderSideBySide: true, ignoreTrimWhitespace: false,
-        splitViewDefaultRatio: 0.5, enableSplitViewResizing: true, renderMarginRevertIcon: false, renderIndicators: false, diffCodeLens: false
+        splitViewDefaultRatio: 0.5, enableSplitViewResizing: true, renderMarginRevertIcon: false, renderIndicators: false, diffCodeLens: false,
+        // Monaco folds a side-by-side diff into a single column below 900px on its own,
+        // leaving the before side as a 16px sliver. Split means split here, at any width --
+        // the Markdown and HTML Views already keep their two halves however narrow the window.
+        useInlineViewWhenSpaceIsLimited: false
       });
 
       diffEditor.setModel({ original: beforeModel, modified: afterModel });
