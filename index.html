@@ -4745,7 +4745,11 @@ html[data-diff-side="before"] [data-diff-value]{ box-shadow: inset 0 0 0 100vmax
 
       diffEditor = monaco.editor.createDiffEditor(document.getElementById('diffEditor'), {
         ...commonOptions, originalEditable: true, readOnly: false, renderSideBySide: true, ignoreTrimWhitespace: false,
-        splitViewDefaultRatio: 0.5, enableSplitViewResizing: true, renderMarginRevertIcon: false, renderIndicators: false, diffCodeLens: false
+        splitViewDefaultRatio: 0.5, enableSplitViewResizing: true, renderMarginRevertIcon: false, renderIndicators: false, diffCodeLens: false,
+        // Monaco folds a side-by-side diff into a single column below 900px on its own,
+        // leaving the before side as a 16px sliver. Split means split here, at any width --
+        // the Markdown and HTML Views already keep their two halves however narrow the window.
+        useInlineViewWhenSpaceIsLimited: false
       });
 
       diffEditor.setModel({ original: beforeModel, modified: afterModel });
