@@ -211,10 +211,14 @@
     .rich-diff-viewer > *:last-child { margin-bottom: 0 !important; }
 
     /* Diff Highlight Colors */
-    .rich-diff-viewer ins.diffins, .rich-diff-viewer ins.diffmod { background-color: rgba(46, 160, 67, 0.25); color: #3fb950; text-decoration: none; }
-    .rich-diff-viewer del.diffdel, .rich-diff-viewer del.diffmod { background-color: rgba(248, 81, 73, 0.25); color: #ff7b72; text-decoration: none; }
-    [data-theme*="light"] .rich-diff-viewer ins.diffins, [data-theme*="light"] .rich-diff-viewer ins.diffmod { background-color: #e6ffec; color: #238636; }
-    [data-theme*="light"] .rich-diff-viewer del.diffdel, [data-theme*="light"] .rich-diff-viewer del.diffmod { background-color: #ffebe9; color: #da3633; }
+    .rich-diff-viewer ins.diffins, .rich-diff-viewer ins.diffmod,
+    .rich-diff-viewer del.diffdel, .rich-diff-viewer del.diffmod {
+      color: inherit; text-decoration: none; border-radius: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone;
+    }
+    .rich-diff-viewer ins.diffins, .rich-diff-viewer ins.diffmod { background-color: rgba(58, 214, 165, 0.24); }
+    .rich-diff-viewer del.diffdel, .rich-diff-viewer del.diffmod { background-color: rgba(255, 110, 132, 0.26); }
+    [data-theme*="light"] .rich-diff-viewer ins.diffins, [data-theme*="light"] .rich-diff-viewer ins.diffmod { background-color: rgba(0, 150, 112, 0.2); }
+    [data-theme*="light"] .rich-diff-viewer del.diffdel, [data-theme*="light"] .rich-diff-viewer del.diffmod { background-color: rgba(222, 56, 84, 0.18); }
 
     /* github-markdown-css renders a nested ordered list as lower-roman, and the level below
        that as lower-alpha -- which is what GitHub itself does. It surprises anyone whose
@@ -364,7 +368,15 @@
     .html-split-container { display: none; width: 100%; height: 100%; overflow-y: auto; }
     .html-split-container.visible { display: flex; align-items: flex-start; }
     .html-split-frame { flex: 1 1 50%; min-width: 0; height: 100%; border: none; background-color: #ffffff; }
-    .html-split-divider { flex: 0 0 1px; background-color: var(--border-color); }
+    .html-split-divider { flex: 0 0 11px; position: relative; background-color: var(--bg-panel); }
+    /* The bars that say where the changes are: what was removed along the left column, what was
+       added along the right one. They stand in the gutter, so they never cover the page. */
+    .change-bars { position: absolute; inset: 0; pointer-events: none; }
+    .change-bars i { position: absolute; width: 4px; border-radius: 2px; }
+    .change-bars.before i { left: 1px; background-color: #de3854; }
+    .change-bars.after i { right: 1px; background-color: #009670; }
+    body:not([data-theme*="light"]) .change-bars.before i { background-color: #f0526c; }
+    body:not([data-theme*="light"]) .change-bars.after i { background-color: #1fb98c; }
 
     /* ===== Markdown View Resizer (symmetric floating handle) ===== */
     .md-resizer {
@@ -589,8 +601,8 @@
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-weight: 600; line-height: 1; font-size: calc(var(--md-toc-badge) * 0.66);
     }
-    .md-toc-m.add { background-color: rgba(63, 185, 80, 0.18); color: #3fb950; }
-    .md-toc-m.del { background-color: rgba(248, 81, 73, 0.18); color: #f85149; }
+    .md-toc-m.add { background-color: rgba(58, 214, 165, 0.18); color: #3ad6a5; }
+    .md-toc-m.del { background-color: rgba(255, 110, 132, 0.18); color: #ff6e84; }
     /* "Changed internally" is the single character ±. The background is a
        light tone split left/right into red and green (same intensity as
        add/del), and the character itself mirrors the same red/green split
@@ -598,19 +610,19 @@
        yellow is deliberately avoided, so the "added or removed" information
        is preserved here too. */
     .md-toc-m.mod {
-      background: linear-gradient(90deg, rgba(248, 81, 73, 0.20) 0 50%, rgba(63, 185, 80, 0.20) 50% 100%);
+      background: linear-gradient(90deg, rgba(255, 110, 132, 0.20) 0 50%, rgba(58, 214, 165, 0.20) 50% 100%);
     }
     .md-toc-m.mod .glyph {
-      background-image: linear-gradient(90deg, #f85149 0 50%, #3fb950 50% 100%);
+      background-image: linear-gradient(90deg, #ff6e84 0 50%, #3ad6a5 50% 100%);
       -webkit-background-clip: text; background-clip: text; color: transparent;
     }
-    [data-theme*="light"] .md-toc-m.add { background-color: rgba(35, 134, 54, 0.14); color: #238636; }
-    [data-theme*="light"] .md-toc-m.del { background-color: rgba(218, 54, 51, 0.14); color: #da3633; }
+    [data-theme*="light"] .md-toc-m.add { background-color: rgba(0, 150, 112, 0.14); color: #007a5b; }
+    [data-theme*="light"] .md-toc-m.del { background-color: rgba(222, 56, 84, 0.14); color: #c92a48; }
     [data-theme*="light"] .md-toc-m.mod {
-      background: linear-gradient(90deg, rgba(218, 54, 51, 0.16) 0 50%, rgba(35, 134, 54, 0.16) 50% 100%);
+      background: linear-gradient(90deg, rgba(222, 56, 84, 0.16) 0 50%, rgba(0, 150, 112, 0.16) 50% 100%);
     }
     [data-theme*="light"] .md-toc-m.mod .glyph {
-      background-image: linear-gradient(90deg, #da3633 0 50%, #238636 50% 100%);
+      background-image: linear-gradient(90deg, #c92a48 0 50%, #007a5b 50% 100%);
     }
 
     /* Even in the collapsed 34px strip, the mark reuses the same badge as
@@ -3426,7 +3438,8 @@
       idMoves = new Map();
       const ground = resolveDiffBase(newDoc).bg;
       const on = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-      markGrounds = { ins: on(flattenOver(26, 159, 71, .38, ground)), del: on(flattenOver(229, 50, 45, .36, ground)) };
+      const tone = MARK_TONES[markToneOf(ground)];
+      markGrounds = { ins: on(flattenOver(...tone.ins, tone.text, ground)), del: on(flattenOver(...tone.del, tone.text, ground)) };
       leftRuns = [];
       swappedUnits = new Set();
       wrapRuns(oldDoc.body);
@@ -3495,6 +3508,21 @@
         bg = lum > 140 ? { r: 26, g: 26, b: 26, a: 1 } : { r: 255, g: 255, b: 255, a: 1 };
       }
       return { bg, text };
+    }
+
+    // The two hues of a change, and how strongly they are laid on. Two sets, because a tint that
+    // is quiet on white paper disappears on a dark or saturated ground, and one that shows there
+    // shouts on white. The green leans to blue and the red to rose, so that the two still part for
+    // a reader who cannot tell a plain red from a plain green.
+    // text: changed characters. small: a button, a chip, a key. attr: edited, not added or removed.
+    // block: a paragraph, a card, a row -- the larger the area, the lighter it is laid on.
+    const MARK_TONES = {
+      pale: { ins: [0, 150, 112], del: [222, 56, 84], text: .24, small: .22, attr: .14, block: .10 },
+      deep: { ins: [58, 214, 165], del: [255, 110, 132], text: .36, small: .38, attr: .20, block: .13 }
+    };
+    function markToneOf(c){
+      const v = [c.r, c.g, c.b].map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); });
+      return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2] < .3 ? 'deep' : 'pale';
     }
 
     // Returns, as #rrggbb, the result of layering a semi-transparent color (r,g,b,a) over the ground color.
@@ -4224,12 +4252,18 @@
       }
     }
     if (!noRule) {
+      // A rule, not the top edge of an outlined card: borrowing that drew two loose lines across
+      // the gap, one above and one below, that belong to nothing on either page.
+      var rules = function(el){
+        var cs = window.getComputedStyle(el);
+        return (parseFloat(cs.borderTopWidth) || 0) > 0 && !((parseFloat(cs.borderLeftWidth) || 0) > 0 && (parseFloat(cs.borderRightWidth) || 0) > 0);
+      };
       // Prefer a sibling that actually draws a top rule: the first row of a table often
       // has border-top:none, and copying that would borrow nothing.
       var model = null;
       for (var sib = parent.firstElementChild; sib; sib = sib.nextElementSibling){
         if (sib === spacer || sib.hasAttribute(ALIGN_ATTR)) continue;
-        try { if ((parseFloat(window.getComputedStyle(sib).borderTopWidth) || 0) > 0){ model = sib; break; } }
+        try { if (rules(sib)){ model = sib; break; } }
         catch (e) {}
       }
       // Nothing in this box draws a rule: a card holding a single row hits this, because the
@@ -4243,7 +4277,7 @@
         var kin = document.getElementsByTagName(cellCandidate.tagName);
         for (var m = 0; m < kin.length; m++){
           if (kin[m] === cellCandidate || String(kin[m].className) !== String(cellCandidate.className)) continue;
-          try { if ((parseFloat(window.getComputedStyle(kin[m]).borderTopWidth) || 0) > 0){ model = kin[m]; break; } }
+          try { if (rules(kin[m])){ model = kin[m]; break; } }
           catch (e) {}
         }
       }
@@ -4759,6 +4793,7 @@
       postToParent({ type: 'aligned', seq: data.seq, level: data.level, total: pageHeight() });
     } else if (data.type === 'positions'){
       postToParent({ type: 'positions', seq: data.seq, tops: collectTops() });
+      barsSoon();
       seen = tops();
     } else if (data.type === 'correct'){
       applyCorrections(data.list || []);
@@ -5444,15 +5479,18 @@
   }
   var dots = [];
   function undot(){
-    Array.prototype.forEach.call(document.querySelectorAll('[data-diff-tint]'), function(e){ e.removeAttribute('data-diff-tint'); });
+    ['data-diff-tint', 'data-diff-fit', 'data-diff-ground'].forEach(function(a){
+      Array.prototype.forEach.call(document.querySelectorAll('[' + a + ']'), function(e){ e.removeAttribute(a); });
+    });
     dots.forEach(function(d){ if (d.parentNode) d.parentNode.removeChild(d); }); dots = []; }
   function dotDoors(){
     if (!document.body) return;
     quiet(function(){
       undot();
       tintThrough();
+      dress();
       findDoors();
-      var hue = document.documentElement.getAttribute('data-diff-side') === 'before' ? 'rgb(229,50,45)' : 'rgb(26,159,71)';
+      var hue = 'rgb(var(--diff-mark-' + (BEFORE() ? 'del' : 'ins') + '))';
       doors.forEach(function(d){
         var on = d.part && d.part.el;
         if (!on || dots.some(function(x){ return x.parentNode === on || x.previousSibling === on; })) return;
@@ -5465,6 +5503,7 @@
         dots.push(dot);
       });
     });
+    barsSoon();
   }
   // Where a closed door comes among the changes in sight: right after what stands before it, and
   // before anything below that. Several at one place keep the order of the page: the sync numbers,
@@ -5595,6 +5634,53 @@
   }
 
   // Rows of a grid are often display:contents: the element draws nothing itself, its cells do.
+  function BEFORE(){ return document.documentElement.getAttribute('data-diff-side') === 'before'; }
+  // Is this a dark ground or a pale one? What is painted closest behind counts; null is the bare page.
+  function groundOf(el, known){
+    if (!el || el === document.documentElement) return null;
+    if (known.has(el)) return known.get(el);
+    var cs = getComputedStyle(el), found = null, c = /rgba?\\(([^)]+)\\)/.exec(cs.backgroundColor), all = [];
+    var tone = function(list){
+      var y = 0;
+      list.forEach(function(v){ [0.2126, 0.7152, 0.0722].forEach(function(w, i){ var x = v[i] / 255; y += w * (x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4)); }); });
+      return y / list.length < 0.3 ? 'deep' : 'pale';
+    };
+    c = c ? c[1].split(',').map(parseFloat) : null;
+    if (cs.backgroundImage !== 'none'){
+      cs.backgroundImage.replace(/rgba?\\(([^)]+)\\)/g, function(m, v){ v = v.split(',').map(parseFloat); if (v.length < 4 || v[3] >= 0.5) all.push(v); });
+      // A picture cannot be read from here; the text on it was chosen to stand out against it.
+      if (!all.length && /url\\(/.test(cs.backgroundImage)){ var ink = /rgba?\\(([^)]+)\\)/.exec(cs.color); if (ink) found = tone([ink[1].split(',').map(parseFloat)]) === 'pale' ? 'deep' : 'pale'; }
+    }
+    if (all.length) found = tone(all);
+    else if (!found && c && (c.length < 4 || c[3] >= 0.5)) found = tone([c]);
+    if (!found) found = groundOf(el.parentElement, known);
+    known.set(el, found);
+    return found;
+  }
+  // Fit each mark to what it lies on: see the stylesheet (buildDiffCss).
+  var LINES = 'p,h1,h2,h3,h4,h5,h6,li,dt,dd,ul,ol,dl,blockquote';
+  function dress(){
+    var known = new Map(), base = getComputedStyle(document.documentElement).getPropertyValue('--diff-mark-tone').trim();
+    var fits = [];
+    Array.prototype.forEach.call(document.querySelectorAll('[data-diff-block],[data-diff-attr],[data-diff-value],[data-diff-tint]'), function(el){
+      var on = groundOf(el, known) || base, fit = '';
+      if (el.hasAttribute('data-diff-block') && !el.closest('svg')){
+        var cs = getComputedStyle(el), up = el.parentElement ? getComputedStyle(el.parentElement).display : '';
+        var r = el.getBoundingClientRect(), row = /flex|grid/.test(up);
+        if (/^inline/.test(cs.display) || (row && r.height > 0 && r.height <= 44 && r.width <= 240)) fit = 'small';
+        else if (el.matches(LINES) && !row && /^(block|list-item|flow-root)$/.test(cs.display) && cs.backgroundImage === 'none'
+          && /^(transparent|rgba\\(.*, 0\\))$/.test(cs.backgroundColor) && parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth) === 0){
+          fit = cs.display === 'list-item' && cs.listStyleType !== 'none' && cs.listStylePosition === 'outside' ? 'item' : 'text';
+        }
+      }
+      fits.push([el, on, fit]);
+    });
+    fits.forEach(function(f){
+      if (f[2]) f[0].setAttribute('data-diff-fit', f[2]);
+      var over = f[0].parentElement && f[0].parentElement.closest('[data-diff-ground]');
+      if (f[1] !== (over ? over.getAttribute('data-diff-ground') : base)) f[0].setAttribute('data-diff-ground', f[1]);
+    });
+  }
   function boxOf(el){
     while (el && getComputedStyle(el).display === 'contents') el = el.firstElementChild;
     return el;
@@ -5607,6 +5693,80 @@
       })(el);
     });
   }
+  // ---- The bars beside the page ----
+  // Where the changes are, line by line, as [top, bottom] in the document. Side by side they are
+  // drawn by the parent in the gutter between the panes, off the page altogether; the single
+  // column has no gutter, so there they stand along the left edge.
+  function changeBars(){
+    var known = new Map(), out = { ins: [], del: [] };
+    // What a scrolling box holds is only there as far as the box shows it.
+    var frameOf = function(el){
+      if (!el || el === document.body || el === document.documentElement) return null;
+      if (known.has(el)) return known.get(el);
+      var f = frameOf(el.parentElement);
+      var cs = getComputedStyle(el), r = el.getBoundingClientRect(), all = f || [-Infinity, Infinity, -Infinity, Infinity];
+      if (cs.overflowY !== 'visible') f = all = [Math.max(all[0], r.top), Math.min(all[1], r.bottom), all[2], all[3]];
+      // Sideways only what is cut off for good, like the other pages of a carousel: the far end
+      // of a wide table can be scrolled to.
+      if (/hidden|clip/.test(cs.overflowX)) f = [all[0], all[1], Math.max(all[2], r.left), Math.min(all[3], r.right)];
+      known.set(el, f);
+      return f;
+    };
+    Array.prototype.forEach.call(document.querySelectorAll(JUMP_MARK_SEL + ',[data-diff-dot]'), function(mark){
+      if (mark.closest('[data-align-spacer]')) return;
+      // Unlike a jump stop, a bar needs no text: a recoloured dot or a new line break is a change too.
+      var el = boxOf(mark);
+      if (!el || !drawn(el)) return;
+      var kind = BEFORE() || mark.matches('del[data-diff],[data-diff-block="del"]') ? 'del' : 'ins', f = frameOf(el.parentElement);
+      Array.prototype.forEach.call(mark.matches('ins,del') ? el.getClientRects() : [el.getBoundingClientRect()], function(r){
+        var a = f ? Math.max(r.top, f[0]) : r.top, b = f ? Math.min(r.bottom, f[1]) : r.bottom;
+        if (f && (r.right <= f[2] + 1 || r.left >= f[3] - 1)) return;
+        if (r.width > 0 && b - a > 1) out[kind].push([a + window.scrollY, b + window.scrollY]);
+      });
+    });
+    ['ins', 'del'].forEach(function(k){
+      var joined = [];
+      out[k].sort(function(x, y){ return x[0] - y[0]; }).forEach(function(r){
+        var l = joined[joined.length - 1];
+        if (l && r[0] <= l[1] + 6) l[1] = Math.max(l[1], r[1]); else joined.push(r);
+      });
+      out[k] = joined.map(function(r){ return [Math.round(r[0]), Math.max(6, Math.round(r[1] - r[0]))]; });
+    });
+    return out;
+  }
+  var barsDue = 0, barsSent = '', rail = null;
+  function sendBars(){
+    barsDue = 0;
+    if (!document.body) return;
+    var side = document.documentElement.getAttribute('data-diff-side'), bars = changeBars(), now = JSON.stringify(bars);
+    if (now === barsSent && (side || (rail && rail.isConnected))) return;
+    barsSent = now;
+    if (side) { postToParent({ type: 'bars', list: bars[side === 'before' ? 'del' : 'ins'] }); return; }
+    quiet(function(){
+      if (!rail){
+        rail = document.createElement('div');
+        rail.setAttribute('data-diff-tool', '');
+        rail.setAttribute('aria-hidden', 'true');
+      }
+      rail.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;margin:0;padding:0;border:0;z-index:2147483646;pointer-events:none';
+      rail.textContent = '';
+      ['del', 'ins'].forEach(function(k, i){
+        bars[k].forEach(function(r){
+          var b = document.createElement('i');
+          b.style.cssText = 'position:absolute;display:block;width:3px;border-radius:1.5px;left:' + (i * 3) + 'px;top:' + r[0] + 'px;height:' + r[1] + 'px;background:rgb(var(--diff-mark-' + k + '))';
+          rail.appendChild(b);
+        });
+      });
+      if (!rail.isConnected) document.documentElement.appendChild(rail);
+    });
+  }
+  function barsSoon(){ if (!barsDue) barsDue = setTimeout(sendBars, 60); }
+  document.addEventListener('scroll', function(e){ if (e.target !== document) barsSoon(); }, { capture: true, passive: true });
+  window.addEventListener('resize', barsSoon);
+  window.addEventListener('load', function(){
+    barsSoon();
+    if (window.ResizeObserver) new ResizeObserver(barsSoon).observe(document.body);
+  });
   if (!LIVE) window.addEventListener('load', function(){ dotDoors(); bringUp(); });
 })();`;
 
@@ -5615,27 +5775,30 @@
     // The depth (alpha) is composited from the original values as-is, so a white document
     // looks the same as before.
     function buildDiffCss(base){
-      const INS = flattenOver(26, 159, 71, .38, base.bg);
-      const DEL = flattenOver(229, 50, 45, .36, base.bg);
-      const ATTR = flattenOver(26, 159, 71, .15, base.bg);
+      const tone = markToneOf(base.bg), M = MARK_TONES[tone];
+      const INS = flattenOver(...M.ins, M.text, base.bg);
+      const DEL = flattenOver(...M.del, M.text, base.bg);
       const TEXT = `rgb(${base.text.r},${base.text.g},${base.text.b})`;
+      const vars = (t) => { const m = MARK_TONES[t]; return `--diff-mark-ins:${m.ins}; --diff-mark-del:${m.del}; --diff-mark-small:${m.small}; --diff-mark-attr:${m.attr}; --diff-mark-block:${m.block}; --diff-mark-tone:${t};`; };
+      const each = (f) => f('ins') + f('del');
       return `
-/* Stick to just two hues throughout: green for additions, red for deletions. Character-level
-   and block-level marks use the same hue, with depth and border presence carrying the
-   granularity. It used to be too faint -- .14 for additions / .12 for deletions -- and
-   deletion blocks were faded further still with opacity:.75, so on a pasted page's own pale
-   color scheme it was easy to mistake additions for deletions.
-   INS/DEL/ATTR here are opaque colors baked on top of the ground color computed by
-   resolveDiffBase(). The text color TEXT is also applied only to the marked element itself.
-   It is not forced onto descendants, so a descendant with no color of its own inherits a
-   readable color, while a descendant with its own color (like a syntax-highlighting span)
-   is left untouched. */
-ins[data-diff="ins"]{
-  background:${INS} !important; color:${TEXT} !important; text-decoration:none; border-radius:2px;
-}
-del[data-diff="del"]{
-  background:${DEL} !important; color:${TEXT} !important; text-decoration:none; border-radius:2px;
-}
+/* Two hues throughout: green for what was added, red for what was removed. How much changed is
+   told by depth, and the other way round from what one might expect: a few changed characters
+   are laid on firmly, a whole card or paragraph only as a breath of colour. At one strength for
+   all, the largest change was a slab that drowned the page it sat on. Where to look is told by
+   the bars beside the page (see sendBars), so the page itself can stay quiet.
+   INS/DEL are opaque colors baked on top of the ground color computed by resolveDiffBase().
+   The text color TEXT is also applied only to the marked element itself. It is not forced onto
+   descendants, so a descendant with no color of its own inherits a readable color, while a
+   descendant with its own color (like a syntax-highlighting span) is left untouched. */
+html{ ${vars(tone)} }
+[data-diff-ground="pale"]{ ${vars('pale')} }
+[data-diff-ground="deep"]{ ${vars('deep')} }
+${each((k) => { const C = k === 'ins' ? INS : DEL; return `
+${k}[data-diff="${k}"]{
+  background:${C} !important; color:${TEXT} !important; text-decoration:none; border-radius:3px;
+  -webkit-box-decoration-break:clone; box-decoration-break:clone; box-shadow:0 -1px 0 ${C}, 0 2px 0 ${C};
+}`; })}
 /* A whole element added or removed. The line drawn here: <ins>/<del> above are wrappers
    this tool created, so they own no styling and can be painted outright. Everything
    carrying data-diff-block or data-diff-attr is the DOCUMENT's own element -- a card, a
@@ -5645,16 +5808,21 @@ del[data-diff="del"]{
    could see. Nothing forces a colour now.
    Translucent inset shadow rather than background, for the same reason as the attribute
    mark below: it leaves background-color, background-image and the element's own text
-   colour alone, and paints under the text so legibility is unaffected. Stronger than the
-   attribute tint, because added or removed wholesale should read louder than edited. */
-[data-diff-tint="ins"]{ box-shadow: inset 0 0 0 100vmax rgba(26,159,71,.42) !important; }
-[data-diff-tint="del"]{ box-shadow: inset 0 0 0 100vmax rgba(229,50,45,.42) !important; }
+   colour alone, and paints under the text so legibility is unaffected.
+   data-diff-fit is set in the pane (dress), where the element has a size: "small" for a chip or
+   a button, "text" for lines standing on the bare page, which get a little air on either side
+   ("item": as far as the bullet). :where leaves a radius the page set itself alone. */
+${each((k) => { const wash = `rgba(var(--diff-mark-${k}),var(--diff-mark-block))`; return `
+[data-diff-tint="${k}"], [data-diff-block="${k}"]{ box-shadow: inset 0 0 0 100vmax ${wash} !important; }
+[data-diff-block="${k}"][data-diff-fit="small"]{ box-shadow: inset 0 0 0 100vmax rgba(var(--diff-mark-${k}),var(--diff-mark-small)) !important; }
+[data-diff-block="${k}"][data-diff-fit="text"]{ box-shadow: inset 0 0 0 100vmax ${wash}, 6px 0 0 ${wash}, -6px 0 0 ${wash} !important; }
+[data-diff-block="${k}"][data-diff-fit="item"]{ box-shadow: inset 0 0 0 100vmax ${wash}, 6px 0 0 ${wash}, -1.5em 0 0 ${wash} !important; }
+[data-diff-block="${k}"][data-diff-fit="item"]:dir(rtl){ box-shadow: inset 0 0 0 100vmax ${wash}, -6px 0 0 ${wash}, 1.5em 0 0 ${wash} !important; }`; })}
+:where([data-diff-fit], :is(a,b,strong,em,i,span,mark,small,code,time,abbr,u,s)[data-diff-attr]){ border-radius:3px; }
 [data-diff-shown]{ display:block !important; visibility:visible !important; opacity:1 !important; max-height:none !important; }
 tr[data-diff-shown]{ display:table-row !important; }
 :is(td,th)[data-diff-shown]{ display:table-cell !important; }
 li[data-diff-shown]{ display:list-item !important; }
-[data-diff-block="ins"]{ box-shadow: inset 0 0 0 100vmax rgba(26,159,71,.42) !important; }
-[data-diff-block="del"]{ box-shadow: inset 0 0 0 100vmax rgba(229,50,45,.42) !important; }
 /* background has no effect inside SVG, so this is shown with an outline instead. Overriding
    fill would break a shape's own color, so an outline does the least damage there -- but
    <text> is the one case where fill *is* the text color, so a changed label still needs its
@@ -5663,35 +5831,35 @@ li[data-diff-shown]{ display:list-item !important; }
    to be the only dashed diff mark anywhere in the tool, and read as a different kind of
    change from everything else); data-diff-attr is kept solid but lighter than an outright
    insertion so "attribute only" still reads as its own thing. */
-svg [data-diff-block="ins"]{ outline:2px solid rgb(26,159,71); outline-offset:1px; }
-svg [data-diff-block="del"]{ outline:2px solid rgb(229,50,45); outline-offset:1px; }
-svg [data-diff-attr]{ outline:2px solid rgba(26,159,71,.55); outline-offset:1px; }
-html[data-diff-side="before"] svg [data-diff-attr]{ outline-color:rgba(229,50,45,.6); }
+svg [data-diff-block="ins"]{ outline:2px solid rgb(var(--diff-mark-ins)); outline-offset:1px; }
+svg [data-diff-block="del"]{ outline:2px solid rgb(var(--diff-mark-del)); outline-offset:1px; }
+svg [data-diff-attr]{ outline:2px solid rgba(var(--diff-mark-ins),.55); outline-offset:1px; }
+html[data-diff-side="before"] svg [data-diff-attr]{ outline-color:rgba(var(--diff-mark-del),.6); }
 /* A row is filled cell by cell. Filled as a whole, it paints over the lower half of any cell
    that reaches into it from the row above, words included. */
 tr[data-diff-block]{ box-shadow:none !important; }
-tr[data-diff-block="ins"] > :is(td,th){ box-shadow: inset 0 0 0 100vmax rgba(26,159,71,.42) !important; }
-tr[data-diff-block="del"] > :is(td,th){ box-shadow: inset 0 0 0 100vmax rgba(229,50,45,.42) !important; }
+tr[data-diff-block="ins"] > :is(td,th){ box-shadow: inset 0 0 0 100vmax rgba(var(--diff-mark-ins),var(--diff-mark-block)) !important; }
+tr[data-diff-block="del"] > :is(td,th){ box-shadow: inset 0 0 0 100vmax rgba(var(--diff-mark-del),var(--diff-mark-block)) !important; }
 [data-diff-merged]{ margin:0 .35em; }
 /* A picture, a video, a checkbox paints over any fill, so these carry their mark as a ring. */
 :is(img,video,audio,canvas,iframe,object,embed,input,meter,progress,svg,hr,math)[data-diff-block], picture[data-diff-block] img,
-:is([data-diff-block],ins[data-diff],del[data-diff]) :is(img,video,audio,canvas,iframe,embed){ outline:3px solid rgb(26,159,71) !important; outline-offset:1px; }
+:is([data-diff-block],ins[data-diff],del[data-diff]) :is(img,video,audio,canvas,iframe,embed){ outline:2px solid rgb(var(--diff-mark-ins)) !important; outline-offset:2px; }
 :is(img,video,audio,canvas,iframe,object,embed,input,meter,progress,svg,hr,math)[data-diff-block="del"], picture[data-diff-block="del"] img,
-:is([data-diff-block="del"],del[data-diff]) :is(img,video,audio,canvas,iframe,embed){ outline-color:rgb(229,50,45) !important; }
+:is([data-diff-block="del"],del[data-diff]) :is(img,video,audio,canvas,iframe,embed){ outline-color:rgb(var(--diff-mark-del)) !important; }
 :is(img,video,audio,canvas,iframe,object,embed,input,meter,progress,svg,hr)[data-diff-attr], picture[data-diff-attr] img,
-select[data-diff-value]{ outline:2px solid rgba(26,159,71,.6) !important; outline-offset:1px; }
+select[data-diff-value]{ outline:2px solid rgba(var(--diff-mark-ins),.6) !important; outline-offset:1px; }
 html[data-diff-side="before"] :is(img,video,audio,canvas,iframe,object,embed,input,meter,progress,svg,hr)[data-diff-attr],
 html[data-diff-side="before"] picture[data-diff-attr] img,
-html[data-diff-side="before"] select[data-diff-value]{ outline-color:rgba(229,50,45,.65) !important; }
+html[data-diff-side="before"] select[data-diff-value]{ outline-color:rgba(var(--diff-mark-del),.65) !important; }
 /* See fadesOnMark. */
 [data-diff-ink]{ color:inherit !important; }
 /* An element that stands somewhere else now, besides what changed inside it. */
-[data-diff-moved]{ outline:2px dashed rgba(26,159,71,.75) !important; outline-offset:2px; }
-html[data-diff-side="before"] [data-diff-moved]{ outline-color:rgba(229,50,45,.75) !important; }
+[data-diff-moved]{ outline:1.5px dashed rgba(var(--diff-mark-ins),.7) !important; outline-offset:3px; }
+html[data-diff-side="before"] [data-diff-moved]{ outline-color:rgba(var(--diff-mark-del),.75) !important; }
 /* A line break has nothing to fill. Show the sign for one where it was added or removed. */
 [data-diff-br]::before{ content:"\\21B5"; padding:0 .15em; font-size:.85em; }
-svg text[data-diff-block="ins"], svg text[data-diff-block="ins"] tspan, svg tspan[data-diff-block="ins"]{ fill:rgb(26,159,71) !important; }
-svg text[data-diff-block="del"], svg text[data-diff-block="del"] tspan, svg tspan[data-diff-block="del"]{ fill:rgb(229,50,45) !important; }
+svg text[data-diff-block="ins"], svg text[data-diff-block="ins"] tspan, svg tspan[data-diff-block="ins"]{ fill:rgb(var(--diff-mark-ins)) !important; }
+svg text[data-diff-block="del"], svg text[data-diff-block="del"] tspan, svg tspan[data-diff-block="del"]{ fill:rgb(var(--diff-mark-del)) !important; }
 /* No fill override for an attribute-only change: the outline above already marks it, and
    forcing fill made two documents whose difference IS the fill render the same color --
    the same mistake the background-color marker made. ins/del above keep their override:
@@ -5715,9 +5883,9 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
        one thing given up here.
    Lighter than the add/remove fills on purpose: this element was edited, not added or
    removed wholesale, and the document's own colour has to stay readable underneath. */
-[data-diff-attr],[data-diff-value]{ box-shadow: inset 0 0 0 100vmax rgba(26,159,71,.26) !important; }
+[data-diff-attr],[data-diff-value]{ box-shadow: inset 0 0 0 100vmax rgba(var(--diff-mark-ins),var(--diff-mark-attr)) !important; }
 html[data-diff-side="before"] [data-diff-attr],
-html[data-diff-side="before"] [data-diff-value]{ box-shadow: inset 0 0 0 100vmax rgba(229,50,45,.26) !important; }
+html[data-diff-side="before"] [data-diff-value]{ box-shadow: inset 0 0 0 100vmax rgba(var(--diff-mark-del),var(--diff-mark-attr)) !important; }
 #__diff_removed__{ margin-top:2rem; padding:1rem; }
 /* The marker for diff-only display. Blocks and attributes already have their own green/red
    border, so this is restricted to data-diff-row (elements with a character-level change
@@ -6858,9 +7026,27 @@ html[data-diff-side="before"] [data-diff-value]{ box-shadow: inset 0 0 0 100vmax
         htmlDiffFrameLeft.style.height = '';
         htmlDiffFrameRight.style.height = '';
         htmlSplitDivider.style.height = '';
+        htmlSplitDivider.replaceChildren();
         // No frame to actually message (srcdoc is being torn down right after this), but
         // clear the local bookkeeping so a leftover safety timer from an abandoned cycle
         // can't fire later and reference a pass that no longer means anything.
+      }
+
+      // list: [[top, height], ...] from the top of the gutter.
+      function drawChangeBars(gutter, side, list) {
+        let box = gutter.querySelector('.change-bars.' + side);
+        if (!box) {
+          box = document.createElement('div');
+          box.className = 'change-bars ' + side;
+          box.setAttribute('aria-hidden', 'true');
+          gutter.appendChild(box);
+        }
+        box.replaceChildren(...list.map(([top, height]) => {
+          const bar = document.createElement('i');
+          bar.style.top = Number(top) + 'px';
+          bar.style.height = Number(height) + 'px';
+          return bar;
+        }));
       }
 
       // A dialog opened in a pane: scroll to it unless it is in view, and back again after.
@@ -6891,6 +7077,10 @@ html[data-diff-side="before"] [data-diff-value]{ box-shadow: inset 0 0 0 100vmax
         if (!data || data.__htmlAlign !== true) return;
         if (!htmlSplitActive) return;
 
+        if (data.type === 'bars') {
+          drawChangeBars(htmlSplitDivider, side === 'left' ? 'before' : 'after', data.list);
+          return;
+        }
         if (data.type === 'look') {
           lookAt(side === 'left' ? htmlDiffFrameLeft : htmlDiffFrameRight, data);
           return;
@@ -7803,6 +7993,14 @@ html[data-diff-side="before"] [data-diff-value]{ box-shadow: inset 0 0 0 100vmax
       // doesn't have it yet). When it is passed, we directly set the divider's own
       // height here to match the two aligned columns' height (see the CSS-side comment
       // for why align-items can't just be set to stretch).
+      function drawMdBars(pane, sel, divider, side) {
+        const from = divider.getBoundingClientRect().top, joined = [];
+        Array.from(pane.querySelectorAll(sel)).flatMap((m) => Array.from(m.matches('ins, del') ? m.getClientRects() : [m.getBoundingClientRect()]))
+          .filter((r) => r.width > 0 && r.height > 1).map((r) => [r.top - from, r.bottom - from]).sort((a, b) => a[0] - b[0])
+          .forEach((r) => { const l = joined[joined.length - 1]; if (l && r[0] <= l[1] + 6) l[1] = Math.max(l[1], r[1]); else joined.push(r); });
+        drawChangeBars(divider, side, joined.map(([a, b]) => [Math.round(a), Math.max(6, Math.round(b - a))]));
+      }
+
       function alignSplitPanes(leftPane, rightPane, divider) {
         clearAlignSpacers(leftPane);
         clearAlignSpacers(rightPane);
@@ -8003,6 +8201,8 @@ html[data-diff-side="before"] [data-diff-value]{ box-shadow: inset 0 0 0 100vmax
         if (divider) {
           const h = Math.max(leftPane.getBoundingClientRect().height, rightPane.getBoundingClientRect().height);
           divider.style.height = h + 'px';
+          drawMdBars(leftPane, 'del.diffdel, del.diffmod, [data-md-only="del"]', divider, 'before');
+          drawMdBars(rightPane, 'ins.diffins, ins.diffmod, [data-md-only="ins"]', divider, 'after');
         }
       }
 
