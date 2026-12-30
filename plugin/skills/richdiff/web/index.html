@@ -215,9 +215,9 @@
     .rich-diff-viewer del.diffdel, .rich-diff-viewer del.diffmod {
       color: inherit; text-decoration: none; border-radius: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone;
     }
-    .rich-diff-viewer ins.diffins, .rich-diff-viewer ins.diffmod { background-color: rgba(58, 214, 165, 0.24); }
+    .rich-diff-viewer ins.diffins, .rich-diff-viewer ins.diffmod { background-color: rgba(74, 210, 110, 0.24); }
     .rich-diff-viewer del.diffdel, .rich-diff-viewer del.diffmod { background-color: rgba(255, 110, 132, 0.26); }
-    [data-theme*="light"] .rich-diff-viewer ins.diffins, [data-theme*="light"] .rich-diff-viewer ins.diffmod { background-color: rgba(0, 150, 112, 0.2); }
+    [data-theme*="light"] .rich-diff-viewer ins.diffins, [data-theme*="light"] .rich-diff-viewer ins.diffmod { background-color: rgba(34, 158, 66, 0.2); }
     [data-theme*="light"] .rich-diff-viewer del.diffdel, [data-theme*="light"] .rich-diff-viewer del.diffmod { background-color: rgba(222, 56, 84, 0.18); }
 
     /* github-markdown-css renders a nested ordered list as lower-roman, and the level below
@@ -368,15 +368,15 @@
     .html-split-container { display: none; width: 100%; height: 100%; overflow-y: auto; }
     .html-split-container.visible { display: flex; align-items: flex-start; }
     .html-split-frame { flex: 1 1 50%; min-width: 0; height: 100%; border: none; background-color: #ffffff; }
-    .html-split-divider { flex: 0 0 11px; position: relative; background-color: var(--bg-panel); }
+    .html-split-divider { flex: 0 0 1px; background-color: var(--border-color); }
     /* The bars that say where the changes are: what was removed along the left column, what was
        added along the right one. They stand in the gutter, so they never cover the page. */
     .change-bars { position: absolute; inset: 0; pointer-events: none; }
     .change-bars i { position: absolute; width: 4px; border-radius: 2px; }
     .change-bars.before i { left: 1px; background-color: #de3854; }
-    .change-bars.after i { right: 1px; background-color: #009670; }
+    .change-bars.after i { right: 1px; background-color: #229e42; }
     body:not([data-theme*="light"]) .change-bars.before i { background-color: #f0526c; }
-    body:not([data-theme*="light"]) .change-bars.after i { background-color: #1fb98c; }
+    body:not([data-theme*="light"]) .change-bars.after i { background-color: #35c261; }
 
     /* ===== Markdown View Resizer (symmetric floating handle) ===== */
     .md-resizer {
@@ -601,7 +601,7 @@
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-weight: 600; line-height: 1; font-size: calc(var(--md-toc-badge) * 0.66);
     }
-    .md-toc-m.add { background-color: rgba(58, 214, 165, 0.18); color: #3ad6a5; }
+    .md-toc-m.add { background-color: rgba(74, 210, 110, 0.18); color: #4ad26e; }
     .md-toc-m.del { background-color: rgba(255, 110, 132, 0.18); color: #ff6e84; }
     /* "Changed internally" is the single character ±. The background is a
        light tone split left/right into red and green (same intensity as
@@ -610,19 +610,19 @@
        yellow is deliberately avoided, so the "added or removed" information
        is preserved here too. */
     .md-toc-m.mod {
-      background: linear-gradient(90deg, rgba(255, 110, 132, 0.20) 0 50%, rgba(58, 214, 165, 0.20) 50% 100%);
+      background: linear-gradient(90deg, rgba(255, 110, 132, 0.20) 0 50%, rgba(74, 210, 110, 0.20) 50% 100%);
     }
     .md-toc-m.mod .glyph {
-      background-image: linear-gradient(90deg, #ff6e84 0 50%, #3ad6a5 50% 100%);
+      background-image: linear-gradient(90deg, #ff6e84 0 50%, #4ad26e 50% 100%);
       -webkit-background-clip: text; background-clip: text; color: transparent;
     }
-    [data-theme*="light"] .md-toc-m.add { background-color: rgba(0, 150, 112, 0.14); color: #007a5b; }
+    [data-theme*="light"] .md-toc-m.add { background-color: rgba(34, 158, 66, 0.14); color: #1a7f37; }
     [data-theme*="light"] .md-toc-m.del { background-color: rgba(222, 56, 84, 0.14); color: #c92a48; }
     [data-theme*="light"] .md-toc-m.mod {
-      background: linear-gradient(90deg, rgba(222, 56, 84, 0.16) 0 50%, rgba(0, 150, 112, 0.16) 50% 100%);
+      background: linear-gradient(90deg, rgba(222, 56, 84, 0.16) 0 50%, rgba(34, 158, 66, 0.16) 50% 100%);
     }
     [data-theme*="light"] .md-toc-m.mod .glyph {
-      background-image: linear-gradient(90deg, #c92a48 0 50%, #007a5b 50% 100%);
+      background-image: linear-gradient(90deg, #c92a48 0 50%, #1a7f37 50% 100%);
     }
 
     /* Even in the collapsed 34px strip, the mark reuses the same badge as
@@ -867,19 +867,8 @@
        NOT ported — out of scope for this phase.
        DIFF_CSS has the following deliberate differences for this tool (everything else matches the source):
        1. TOKEN_RE's flag changed from 'g' to 'gu' (see the comment at that spot).
-       2. del[data-diff="del"]'s text-decoration changed from line-through to none
-          (no strikethrough is shown; deleted spans are indicated by color/background only).
-       3. Removed the rule [data-diff-block="del"] * { text-decoration:line-through; }.
-       4. Removed the box-shadow on [data-diff-block="ins"/"del"] (the colored bar on the left edge of a changed block).
-       5. Added a[data-diff-nolink]{ cursor:pointer; }
-          (paired with the fragment-link defanging done in renderHtmlDiffDocument(). href stays
-          removed, but since ANCHOR_SCRIPT intercepts clicks to scroll instead, the cursor is
-          restored to look clickable too).
-       6. Changed the marker color from the fixed constant DIFF_CSS to a call to buildDiffCss(base).
-          Kept as a semi-transparent color, it would composite with an ancestor element's
-          background and the effective color would vary from document to document, so
-          buildHtmlDiffOutput() always uses an opaque color baked on top of the ground color
-          resolveDiffBase() determined.
+       2. What a change looks like is this tool's own, not the source's: see "How a change is
+          shown" (paintPane) and buildDiffCss.
        ======================================================================= */
     /* =======================================================================
        Rich HTML Diff — core
@@ -1426,6 +1415,45 @@
       return hunks;
     }
 
+    // Compared token by token, 15 minutes against 30 minutes comes out as "15 30 minutes", which
+    // reads as one number. A number that changed takes the whole of itself and its unit along:
+    // "15 minutes 30 minutes", "S1-03 S1-04".
+    const NUMBER_HEAD = /[A-Za-z0-9](?:[A-Za-z0-9.,:\/〜~–_-]*)$/, NUMBER_TAIL = /^(?:[.,:\/〜~–-]?\d+)+/;
+    const NUMBER_UNIT = /^[\p{Script=Han}\p{Script=Katakana}ーA-Za-z%％℃°円]{1,6}$/u, KANA_UNIT = /^ ?(?:[かヶカヵ][月所国年]|つ(?=[のをにが、。])|人日)/;
+    function wholeNumbers(hunks, a, b, O, N){
+      // Not over the edge of an element inside the run: the two halves would be told apart again.
+      const edges = [O, N].map((R) => { const at = new Set(); R.wraps.forEach((w) => R.span.get(w).forEach((p) => at.add(p))); return at; });
+      const out = [];
+      hunks.forEach((h, n) => {
+        const said = (T, R, s, e) => s < e ? R.text.slice(T[s].s, T[e - 1].e) : '';
+        const both = [said(a, O, h.i0, h.i1), said(b, N, h.j0, h.j1)].filter(Boolean);
+        const from = n ? hunks[n - 1].j1 : 0, to = n + 1 < hunks.length ? hunks[n + 1].j0 : b.length;
+        const before = said(b, N, from, h.j0), after = said(b, N, h.j1, to);
+        let head = '', tail = '';
+        const open = both.every((t) => /^[.,:]?\d/.test(t)), shut = both.every((t) => /\d$/.test(t));
+        // Digits put into a number, or taken out of it, change the number as well.
+        const joins = /^[\d.,:]+$/.test(both[0]) && ((open && /\d$/.test(before)) || (shut && /^\d/.test(after)));
+        if (both.every((t) => /\d/.test(t)) && (both.length === 2 || joins)){
+          if (open) head = (NUMBER_HEAD.exec(before) || [''])[0];
+          if (head.length > 20) head = head.slice(head.lastIndexOf('/') + 1); // the end of an address, not all of it
+          if (head.length > 20 || !/[\d.,:\/〜~–_-]$/.test(head)) head = '';
+          if (shut){
+            tail = (NUMBER_TAIL.exec(after) || [''])[0];
+            const left = after.slice(tail.length), kana = KANA_UNIT.exec(left), gap = /^ ?/.exec(left)[0], next = left.slice(gap.length, gap.length + 12);
+            const word = wordSegmenter ? (Array.from(wordSegmenter.segment(next))[0] || {}).segment : (/^(?:[A-Za-z%％℃°円]{1,6}|[\u4e00-\u9fff]{1,2})/.exec(next) || [])[0];
+            if (kana) tail += kana[0]; else if (word && NUMBER_UNIT.test(word)) tail += gap + word;
+          }
+        }
+        const g = Object.assign({}, h);
+        const clear = (i, j) => !a[i].atom && !edges[0].has(i < g.i0 ? a[i].e : a[i].s) && !edges[1].has(j < g.j0 ? b[j].e : b[j].s);
+        for (let k = head.length; k > 0 && clear(g.i0 - 1, g.j0 - 1); k -= b[g.j0].e - b[g.j0].s){ g.i0--; g.j0--; }
+        for (let k = tail.length; k > 0 && clear(g.i1, g.j1); k -= b[g.j1 - 1].e - b[g.j1 - 1].s){ g.i1++; g.j1++; }
+        const last = out[out.length - 1];
+        if (last && last.i1 >= g.i0){ last.i1 = Math.max(last.i1, g.i1); last.j1 = Math.max(last.j1, g.j1); } else out.push(g);
+      });
+      return out;
+    }
+
     function changedShare(hunks, a, b){
       let changed = 0, total = 0;
       const words = (T, s, e) => { let n = 0; for (let i = s; i < e; i++) if (!T[i].space) n++; return n; };
@@ -1727,25 +1755,6 @@
       close();
     }
 
-    // Text with a colour of its own keeps it on a mark -- a link stays blue, code keeps its
-    // highlighting -- unless it cannot be read there: the white link of a dark footer.
-    let markGrounds = null; // { ins: [r,g,b], del: [r,g,b] }, set by buildDiff
-    function fadesOnMark(el, kind){
-      const win = el.ownerDocument.defaultView;
-      if (!markGrounds || !win) return false;
-      let m = null;
-      try { m = /rgba?\(([^)]+)\)/.exec(win.getComputedStyle(el).color); } catch (e) { m = null; }
-      if (!m) return false;
-      const lum = (c) => {
-        const [r, g, b] = c.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
-        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-      };
-      const ink = m[1].split(',').slice(0, 3).map(parseFloat);
-      const x = lum(ink), y = lum(markGrounds[kind]);
-      const [r, g, b] = ink, clash = kind === 'ins' ? r > 1.5 * Math.max(g, b) : g > 1.5 * Math.max(r, b);
-      return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05) < (clash ? 4.5 : 3);
-    }
-
     // Copy the characters [s,e) out of a run, with the formatting between `top` and them.
     function copyRange(R, top, s, e, doc){
       const frag = doc.createDocumentFragment();
@@ -1756,7 +1765,6 @@
           if (c.nodeType === 3){ to.appendChild(doc.createTextNode(c.data.slice(Math.max(s, sp[0]) - sp[0], Math.min(e, sp[1]) - sp[0]))); continue; }
           const k = doc.importNode(c, R.atomEls.has(c));
           k.removeAttribute('id');
-          if (fadesOnMark(c, 'del')) k.setAttribute('data-diff-ink', '');
           to.appendChild(k);
           if (!R.atomEls.has(c)) copy(c, k);
         }
@@ -1885,12 +1893,16 @@
       // a wrapper that exists on one side only is marked there, and the same words are
       // marked on the other side, where they are plain.
       const setAttrMark = (el, names) => el.setAttribute('data-diff-attr', names.join(','));
+      const setPairMark = (o, n, was, names, ch) => {
+        [n, was].forEach((el) => { setAttrMark(el, names); markGeometry(el, names, ch.om.get('style'), n.getAttribute('style')); });
+        n.setAttribute('data-diff-attr-old', oldValuesOf(ch));
+        formats++;
+      };
       let formats = 0;
       o2n.forEach((n, o) => {
-        const names = attrChanges(o, n).visible;
+        const ch = attrChanges(o, n), names = ch.visible;
         if (o.localName !== n.localName) names.push('tagName');
-        if (!names.length) return;
-        setAttrMark(n, names.sort()); setAttrMark(wrapCopy.get(o), names); formats++;
+        if (names.length) setPairMark(o, n, wrapCopy.get(o), names.sort(), ch);
       });
       const live = []; // shared stretches: [old start, new start, length] in characters, token by token
       {
@@ -1926,10 +1938,10 @@
       loneWraps(O, o2n, 0, 1, right);
       for (const [i, j] of pairs){
         const x = a[i].atom, y = b[j].atom;
-        const names = attrChanges(x, y).visible;
+        const ch = attrChanges(x, y), names = ch.visible;
         if (!names.length && nodeSig(x) === nodeSig(y)) continue;
-        if (!names.length) { if (attrChanges(x, y).all.length && !OPAQUE_TAGS.has(y.localName) && y.localName !== 'svg') { link.push([y, atomCopy.get(x)]); continue; } names.push('content'); }
-        setAttrMark(y, names); setAttrMark(atomCopy.get(x), names); formats++;
+        if (!names.length) { if (ch.all.length && !OPAQUE_TAGS.has(y.localName) && y.localName !== 'svg') { link.push([y, atomCopy.get(x)]); continue; } names.push('content'); }
+        setPairMark(x, y, atomCopy.get(x), names, ch);
         link.push([y, atomCopy.get(x)]);
       }
 
@@ -1963,8 +1975,6 @@
         }
       });
 
-      O.wraps.forEach((w) => { const c = wrapCopy.get(w); if (c.closest('del[data-diff]') && fadesOnMark(w, 'del')) c.setAttribute('data-diff-ink', ''); });
-      N.wraps.forEach((w) => { if (w.closest('ins[data-diff]') && fadesOnMark(w, 'ins')) w.setAttribute('data-diff-ink', ''); });
       if (!marks && !formats && copy.innerHTML === newEl.innerHTML) return false;
       if (flexEls){
         O.wraps.forEach((w) => { if (flexEls.has(w)) holdItems(wrapCopy.get(w)); });
@@ -2064,12 +2074,13 @@
         hunks = [{ i0: 0, i1: a.length, j0: 0, j1: b.length }];
       }
       const split = pairAtoms(hunks, a, b);
-      const shown = dropInvisible(split.hunks, a, b, pre);
+      const exact = pre || newEl.closest('code,kbd,samp'); // in code the character that changed is the point
+      const shown = dropInvisible(exact ? split.hunks : wholeNumbers(split.hunks, a, b, O, N), a, b, pre);
       return markRun(oldEl, newEl, a, b, O, N, shown, split.pairs, tally);
     }
 
     // <textarea> and <title>: the content is raw text, so nothing can be marked inside. Each
-    // pane shows its own value and the tint says this is the one that differs.
+    // pane shows its own value and the colour says this is the one that differs.
     function diffRawText(oldEl, newEl, tally){
       if (oldEl.textContent === newEl.textContent) return;
       newEl.setAttribute('data-diff-old-value', oldEl.textContent);
@@ -2122,7 +2133,8 @@
     const DIFF_OWN_ATTRS = new Set([
       'data-diff', 'data-diff-block', 'data-diff-row', 'data-diff-attr', 'data-diff-pad',
       'data-diff-old-id', 'data-diff-attr-old', 'data-diff-old-tag', 'data-diff-wrap', 'data-diff-br',
-      'data-diff-value', 'data-diff-old-value', 'data-diff-moved', 'data-diff-ink', 'data-diff-merged'
+      'data-diff-value', 'data-diff-old-value', 'data-diff-moved', 'data-diff-merged', 'data-diff-geo',
+      'data-diff-gap', 'data-diff-whole', 'data-diff-paint', 'data-diff-hide'
     ]);
 
     function attrMap(el){
@@ -2178,6 +2190,24 @@
       return { all: all, visible: visible, om: om };
     }
 
+    function oldValuesOf(ch){
+      const was = {};
+      ch.all.forEach((n) => { was[n] = ch.om.has(n) ? ch.om.get(n) : null; });
+      return JSON.stringify(was);
+    }
+    // A style that only moves or resizes its element -- a progress bar, an entry on a time line --
+    // is shown as what went and what came, not as a change of looks. 'value': through a number
+    // the style sheet reads.
+    const PLACE_PROPS = /^(left|right|top|bottom|width|height|inset.*|grid-(column|row|area).*)$/;
+    function markGeometry(el, names, was, now){
+      if (names.join() !== 'style' || was === undefined || now === null) return;
+      const read = (s) => new Map(s.split(';').map((d) => [d.slice(0, d.indexOf(':')).trim(), d.slice(d.indexOf(':') + 1).trim()]).filter((d) => d[0]));
+      const x = read(was), y = read(now);
+      const changed = Array.from(new Set(Array.from(x.keys()).concat(Array.from(y.keys())))).filter((k) => x.get(k) !== y.get(k));
+      const number = (v) => v === undefined || /^-?[\d.]+[a-z%]*$/i.test(v), value = (k) => k.indexOf('--') === 0 && number(x.get(k)) && number(y.get(k));
+      if (changed.length && changed.every((k) => PLACE_PROPS.test(k) || value(k))) el.setAttribute('data-diff-geo', changed.every(value) ? 'value' : 'box');
+    }
+
     function diffAttributes(oldEl, newEl, tally){
       if (!oldEl || !newEl || newEl.nodeType !== 1 || oldEl.nodeType !== 1) return;
       // If the whole element was added/removed, that alone already conveys it, so don't layer this on top
@@ -2193,9 +2223,7 @@
       // including the ones not worth a mark (an id, the order of the classes): a pane shows
       // its own document, whether or not anyone needs to be told about it.
       if (ch.all.length){
-        const oldValues = {};
-        ch.all.forEach((n) => { oldValues[n] = ch.om.has(n) ? ch.om.get(n) : null; });
-        newEl.setAttribute('data-diff-attr-old', JSON.stringify(oldValues));
+        newEl.setAttribute('data-diff-attr-old', oldValuesOf(ch));
         if (idMoves && ch.om.has('id') && newEl.id && ch.om.get('id') !== newEl.id) idMoves.set(ch.om.get('id'), newEl.id);
       }
       // The tag itself (h3 -> h2, ul -> ol, td -> th) is stashed the same way. With no other
@@ -2206,21 +2234,21 @@
         names.push('tagName');
       }
 
-      // <body> and <html> are never tinted: that would paint the whole screen.
+      // <body> and <html> are never marked: that would be the whole screen.
       if (newEl.tagName === 'BODY' || newEl.tagName === 'HTML') return;
       if (!names.length) return;
 
-      // The table itself, its row groups, rows and columns are not filled for an attribute
-      // change. A fill across a whole row is how a row that was added or removed reads, and
+      // The table itself, its row groups, rows and columns are not marked for an attribute
+      // change. A whole row in red or green is how a row that was removed or added reads, and
       // spending it on anything else makes rows that were neither look as if they were:
       // measured on the user's test spec, where twelve rows lost class="hand" -- whose only
-      // effect is a 3px bar on the first cell -- and came out filled red and green like
-      // rows that were removed and added. The old value is stashed above all the same, so
+      // effect is a 3px bar on the first cell. The old value is stashed above all the same, so
       // the before pane draws the row as it was and the two panes show the difference.
       if (TABLE_PARTS.has(newEl.tagName) && oldEl.tagName === newEl.tagName) return;
 
       // Don't include the values (a style attribute or a long URL would break the display) -- keep only the names of the attributes that changed.
       newEl.setAttribute('data-diff-attr', names.sort().join(','));
+      markGeometry(newEl, names, ch.om.get('style'), newEl.getAttribute('style'));
       tally.attrs = (tally.attrs || 0) + 1;
     }
     let idMoves = null; // Map: an id in the old document -> the id its element has in the new one
@@ -3436,10 +3464,6 @@
       const css = (doc) => Array.from(doc.querySelectorAll('style')).map((s) => s.textContent).join('\n');
       pageCss = css(oldDoc) + css(newDoc);
       idMoves = new Map();
-      const ground = resolveDiffBase(newDoc).bg;
-      const on = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-      const tone = MARK_TONES[markToneOf(ground)];
-      markGrounds = { ins: on(flattenOver(...tone.ins, tone.text, ground)), del: on(flattenOver(...tone.del, tone.text, ground)) };
       leftRuns = [];
       swappedUnits = new Set();
       wrapRuns(oldDoc.body);
@@ -3469,16 +3493,8 @@
     }
 
     /* ---------- 9. Styles for the diff display ---------- */
-    // If the marker is layered on while staying semi-transparent, the color
-    // that actually appears on screen becomes a composite with whatever's
-    // behind that element -- "the pasted document's own background color" --
-    // so on a white background you get the intended red, but on a pale
-    // yellow background it turns salmon, on a dark code block it turns
-    // brown... and the color fractures across the document (the cause of a
-    // report that the same del looked like 3 to 6 different colors
-    // depending on where it was). Decide on a single "ground color" for the
-    // document, and bake the result of layering on top of it into an opaque
-    // color, so it looks the same no matter where in the document it's placed.
+    // The colour the document is written on, and the one it is written in: whether red and
+    // green have to be the ones for light or for dark paper.
     function resolveDiffBase(doc){
       const win = doc.defaultView;
       const parse = css => {
@@ -3510,26 +3526,893 @@
       return { bg, text };
     }
 
-    // The two hues of a change, and how strongly they are laid on. Two sets, because a tint that
-    // is quiet on white paper disappears on a dark or saturated ground, and one that shows there
-    // shouts on white. The green leans to blue and the red to rose, so that the two still part for
-    // a reader who cannot tell a plain red from a plain green.
-    // text: changed characters. small: a button, a chip, a key. attr: edited, not added or removed.
-    // block: a paragraph, a card, a row -- the larger the area, the lighter it is laid on.
-    const MARK_TONES = {
-      pale: { ins: [0, 150, 112], del: [222, 56, 84], text: .24, small: .22, attr: .14, block: .10 },
-      deep: { ins: [58, 214, 165], del: [255, 110, 132], text: .36, small: .38, attr: .20, block: .13 }
-    };
-    function markToneOf(c){
-      const v = [c.r, c.g, c.b].map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); });
-      return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2] < .3 ? 'deep' : 'pale';
-    }
+    // ---- How a change is shown ----
+    // What stayed the same steps back, pale and without its colours. Words that went are red,
+    // words that came are green. No fill, no frame, no line through the words: the page keeps
+    // the look it has, and the change is what is left in colour.
+    //
+    // Runs inside the pane. Its text is spliced into ANCHOR_SCRIPT, so it can use nothing that
+    // is defined out here. The page may be running scripts of its own, so its elements are left
+    // alone except for attributes of ours: what an element is to look like goes into a numbered
+    // rule (data-diff-paint) of a style sheet of our own. What is added to the page (the old
+    // shape of a chart, the choice a list used to show) carries data-diff-tool, and off() takes
+    // all of it back.
+    function paintPane(){
+      const SVG = 'http://www.w3.org/2000/svg', FAINT = .36;
+      // On paper, on a dark page, and on a strong colour such as a blue button.
+      const HUES = {
+        del: { pale: [201, 42, 72], dark: [255, 110, 132], strong: [255, 196, 203] },
+        ins: { pale: [26, 127, 55], dark: [74, 210, 110], strong: [201, 245, 192] }
+      };
+      const MARKS = '[data-diff],[data-diff-block],[data-diff-attr],[data-diff-value],[data-diff-moved],[data-diff-was]';
+      const SKIP = /^(script|style|template|link|meta|title|noscript|br|wbr|defs|symbol|clipPath|mask|marker|pattern|linearGradient|radialGradient|desc|metadata|param|source|track|option|optgroup)$/;
+      const PICTURE = /^(img|video|canvas|iframe|embed|object|picture|audio)$/;
+      const SIDES = ['top', 'right', 'bottom', 'left'];
+      // What a drawing is made of, and what only moves or resizes a box.
+      const SHAPE = /^(d|points|x|y|x1|x2|y1|y2|cx|cy|r|rx|ry|width|height|transform|stroke-dasharray|stroke-dashoffset)$/;
+      const COLOUR = /(?:rgba?|hsla?|hwb|oklch|oklab|lch|lab|color)\([^()]*\)/g;
+      const root = document.documentElement;
 
-    // Returns, as #rrggbb, the result of layering a semi-transparent color (r,g,b,a) over the ground color.
-    function flattenOver(r, g, b, a, base){
-      const ch = (f, k) => Math.round(a * f + (1 - a) * k);
-      return '#' + [ch(r, base.r), ch(g, base.g), ch(b, base.b)]
-        .map(v => Math.max(0, Math.min(255, v)).toString(16).padStart(2, '0')).join('');
+      const oneColumn = () => !root.hasAttribute('data-diff-side');
+      const sideKind = () => root.getAttribute('data-diff-side') === 'before' ? 'del' : 'ins';
+      const ours = (e) => e.hasAttribute('data-align-spacer') || (e.hasAttribute('data-diff-tool') && !e.hasAttribute('data-diff-was'));
+      const kindOf = (e) => e.getAttribute('data-diff-was') || e.getAttribute('data-diff') || e.getAttribute('data-diff-block') || (e.hasAttribute('data-diff-moved') ? sideKind() : '');
+      const namesOf = (e) => (e.getAttribute('data-diff-attr') || '').split(',').filter(Boolean);
+      const wasOf = (e) => { try { return JSON.parse(e.getAttribute('data-diff-attr-old')) || {}; } catch (err) { return {}; } };
+      const isPart = (e) => e.namespaceURI === SVG && e.localName !== 'svg'; // a piece of a drawing
+      // The page as it is drawn: a component shows what is in its shadow root, and its own
+      // children where that has a slot for them.
+      const up = (e) => e.assignedSlot || e.parentElement || (e.parentNode && e.parentNode.host) || null;
+      const kids = (e) => {
+        if (e.shadowRoot) { shadows.add(e.shadowRoot); return Array.from(e.shadowRoot.children); }
+        const given = e.localName === 'slot' ? e.assignedElements() : [];
+        return given.length ? given : Array.from(e.children);
+      };
+      const hasWords = (e) => {
+        if (e.shadowRoot) return false;
+        const given = e.localName === 'slot' ? e.assignedNodes() : [], list = given.length ? given : e.childNodes;
+        for (let i = 0; i < list.length; i++) if (list[i].nodeType === 3 && /\S/.test(list[i].data)) return true;
+        return false;
+      };
+
+      // ---- Colours, as [red, green, blue, alpha] ----
+      const known = new Map();
+      let dab = null;
+      const read = (text) => {
+        let c = known.get(text);
+        if (c) return c;
+        const m = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+))?\s*\)$/.exec(text);
+        if (m) c = [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === undefined ? 1 : Number(m[4])];
+        else { // oklch(), color-mix() and the rest: let the browser work it out
+          dab = dab || Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
+          dab.clearRect(0, 0, 1, 1); dab.fillStyle = 'transparent'; dab.fillStyle = text; dab.fillRect(0, 0, 1, 1);
+          const d = dab.getImageData(0, 0, 1, 1).data;
+          c = [d[0], d[1], d[2], d[3] / 255];
+        }
+        known.set(text, c);
+        return c;
+      };
+      const lum = (c) => (.2126 * c[0] + .7152 * c[1] + .0722 * c[2]) / 255;
+      const spread = (c) => Math.max(c[0], c[1], c[2]) - Math.min(c[0], c[1], c[2]);
+      const grey = (c) => { const v = lum(c) * 255; return [v, v, v, c[3]]; };
+      const mix = (a, share, b) => [0, 1, 2].map((i) => a[i] * share + b[i] * (1 - share));
+      const over = (a, b) => mix(a, a[3] === undefined ? 1 : a[3], b);
+      const css = (c, alpha) => { const a = alpha === undefined ? 1 : alpha; return (a < 1 ? 'rgba(' : 'rgb(') + [0, 1, 2].map((i) => Math.round(c[i])).join(',') + (a < 1 ? ',' + Math.round(a * 1000) / 1000 : '') + ')'; };
+      const hue = (kind, ground) => HUES[kind][lum(ground) < .62 && spread(ground) > 90 ? 'strong' : lum(ground) < .5 ? 'dark' : 'pale'];
+
+      // ---- One round of reading, then one of writing ----
+      let styles = new Map(), grounds = new Map(), paints = new Map();
+      let added = [], forced = [], sheet = null, page = [255, 255, 255], ink = null;
+      let holds, shows, open, solid, bands, placed, floats, later, resting, shadows = new Set(), shared = null;
+      const look = (e) => { let s = styles.get(e); if (!s) styles.set(e, s = getComputedStyle(e)); return s; };
+      const set = (e, name, value, part) => {
+        let p = paints.get(e);
+        if (!p) paints.set(e, p = {});
+        (p[part || ''] = p[part || ''] || {})[name] = value;
+      };
+      const setInk = (e, value, part) => {
+        const cs = part ? getComputedStyle(e, part) : look(e);
+        if (isPart(e) && !part) { set(e, 'fill', value); return; }
+        set(e, 'color', value, part);
+        if (!part && !/^(inline|contents)/.test(cs.display)) ['::first-letter', '::marker'].forEach((x) => { // a drop cap, a coloured bullet
+          if ((x !== '::marker' || cs.display === 'list-item') && getComputedStyle(e, x).color !== cs.color) set(e, 'color', value, x);
+        });
+        if (part || cs.webkitTextFillColor !== cs.color) set(e, '-webkit-text-fill-color', value, part);
+        if (cs.textDecorationLine !== 'none') set(e, 'text-decoration-color', 'currentcolor', part);
+      };
+      // A line under or through words is drawn by the element it was given to, a link, in one colour
+      // for all that is in it. What has another colour now gets its own line, on top of that one.
+      const reline = (e, value) => {
+        for (let n = e; n && n !== document.body; n = up(n)) {
+          const cs = look(n);
+          if (cs.textDecorationLine !== 'none') {
+            if (n === e) return;
+            ['line', 'style', 'thickness'].forEach((k) => set(e, 'text-decoration-' + k, cs.getPropertyValue('text-decoration-' + k)));
+            set(e, 'text-decoration-color', value || cs.textDecorationColor);
+            return;
+          }
+          if (cs.float !== 'none' || /absolute|fixed/.test(cs.position) || /^inline-/.test(cs.display)) return; // no line reaches in there
+        }
+      };
+      // A gradient cut out by the letters is their ink, not a ground.
+      const cutOut = (cs) => /text/.test(cs.webkitBackgroundClip || cs.backgroundClip || '');
+      // What is painted behind the words of e, as the page draws it.
+      const groundOf = (e) => {
+        if (!e || e.nodeType !== 1) return lum(read(look(root).color)) > .6 ? [18, 18, 18] : [255, 255, 255];
+        let g = grounds.get(e);
+        if (g) return g;
+        const cs = look(e), own = read(cs.backgroundColor);
+        g = groundOf(up(e));
+        if (!cutOut(cs)) {
+          if (own[3]) g = over(own, g);
+          if (cs.backgroundImage !== 'none') {
+            const stops = (cs.backgroundImage.match(COLOUR) || []).map(read);
+            if (stops.length) { const flat = stops.map((c) => over(c, g)); g = [0, 1, 2].map((i) => flat.reduce((n, c) => n + c[i], 0) / flat.length); }
+            // A photo cannot be read from here; the words on it were chosen to stand out against it.
+            else if (/url\(/.test(cs.backgroundImage) && own[3] < .5 && lum(read(cs.color)) > .7) g = [70, 70, 70];
+          }
+        }
+        grounds.set(e, g);
+        return g;
+      };
+      const texts = (e) => {
+        const walker = document.createTreeWalker(e, 4), out = [];
+        while (walker.nextNode()) {
+          const n = walker.currentNode;
+          if (/\S/.test(n.data) && !/^(script|style|template|noscript|textarea|option|title|desc)$/.test(n.parentElement.localName)) out.push(n);
+        }
+        return out;
+      };
+      // The paper of a page is the ground most of its words stand on: a grey desk or a dark
+      // band around it is not.
+      const paper = () => {
+        const seen = new Map(), own = groundOf(document.body);
+        texts(document.body).forEach((t) => {
+          const g = groundOf(t.parentElement), key = g.map((v) => Math.round(v / 12)).join();
+          const x = seen.get(key) || { g: g, n: 0 };
+          x.n += t.data.trim().length;
+          seen.set(key, x);
+        });
+        const strong = (g) => lum(g) < .62 && spread(g) > 90, near = (g) => Math.abs(lum(own) - lum(g)) < .2;
+        const all = Array.from(seen.values()), best = all.filter((x) => !strong(x.g)).sort((a, b) => b.n - a.n)[0];
+        const count = (l) => l.reduce((n, x) => n + x.n, 0);
+        // A page with a lot of code in dark boxes is still a white page.
+        return !best || (!strong(own) && (near(best.g) || count(all.filter((x) => near(x.g))) > count(all) * .2)) ? own : best.g;
+      };
+
+      // ---- What goes where ----
+      // holds: has a change somewhere inside. shows: one that is on the page right now.
+      // open: may not be made pale as one piece, because something in it would come loose from
+      // its place or let the page show through. solid: such a thing itself, a bar that stays at
+      // the top or a menu over the page. later: one that is not on the page yet, a menu that opens
+      // under the pointer. bands: a wide strip much darker or lighter than the paper; pale as one
+      // piece it would be a grey slab the page never had.
+      const upward = (n, set) => { for (; n && n !== document.body && !set.has(n); n = up(n)) set.add(n); };
+      const openUp = (n, to) => { for (; n && n !== document.body && n !== to; n = up(n)) open.add(n); };
+      const survey = () => {
+        holds = new Set(); shows = new Set(); open = new Set(); solid = new Set(); bands = new Set();
+        placed = []; floats = []; later = []; resting = [];
+        document.body.querySelectorAll(MARKS + ',[data-diff-dot]').forEach((m) => {
+          upward(up(m), holds);
+          if (!m.hasAttribute('data-diff-dot') && (m.getClientRects().length || look(m).display === 'contents')) upward(up(m), shows);
+        });
+        const wide = document.body.scrollWidth * .5, all = [];
+        const take = (from) => from.querySelectorAll('*').forEach((e) => { all.push(e); if (e.shadowRoot && holds.has(e)) take(e.shadowRoot); });
+        take(document.body);
+        for (let i = 0; i < all.length; i++) {
+          const e = all[i];
+          if (e.namespaceURI === SVG || SKIP.test(e.localName) || ours(e)) continue;
+          const cs = look(e), pos = cs.position, own = read(cs.backgroundColor), image = cs.backgroundImage !== 'none';
+          if (cs.transformStyle === 'preserve-3d' || cs.display === 'contents') open.add(e);
+          const away = pos === 'absolute' && (!e.offsetHeight || cs.visibility === 'hidden' || cs.opacity === '0') && !!e.textContent.trim();
+          if (away) later.push(e);
+          if (away || e.localName === 'dialog' || e.hasAttribute('popover') || pos === 'fixed' || ((own[3] > .5 || image) && (pos === 'sticky' || (pos === 'absolute' && Number(cs.zIndex) > 0 && e.textContent.trim())))) {
+            solid.add(e);
+            openUp(up(e), null);
+          } else if (pos === 'absolute') {
+            // Placed by an ancestor further up: whatever lies between must not become its new frame.
+            let box = up(e);
+            while (box && box !== document.body && look(box).position === 'static' && look(box).transform === 'none') box = up(box);
+            openUp(up(e), box);
+          }
+          if (cs.float !== 'none') floats.push(e);
+          if (pos !== 'static' && !(Number(cs.zIndex) > 0)) placed.push(e);
+          if ((own[3] > .5 || (image && /gradient/.test(cs.backgroundImage))) && Math.abs(lum(groundOf(e)) - lum(page)) > .3 && e.offsetWidth > wide && e.offsetHeight > 30) {
+            bands.add(e);
+            upward(up(e), bands);
+          }
+        }
+      };
+
+      // ---- Stepping back ----
+      // at: { g: the ground as we paint it, o: as the page has it, tinted: an ancestor's ink was
+      // replaced, so that what inherits it has to be given its own back }
+      const keepInk = (e, at) => {
+        if (!at.tinted) return;
+        const cs = look(e);
+        set(e, 'color', cs.color);
+        if (cs.webkitTextFillColor !== cs.color) set(e, '-webkit-text-fill-color', cs.webkitTextFillColor);
+      };
+      const faint = (cs) => (cs.filter === 'none' ? '' : cs.filter + ' ') + 'grayscale(1) opacity(' + FAINT + ')';
+      const rest = (e, at) => {
+        const cs = look(e);
+        keepInk(e, at);
+        if (isPart(e)) { restPart(e, cs); return; }
+        resting.push(e);
+        set(e, 'filter', faint(cs));
+        if (at.tinted && cs.display === 'inline') reline(e);
+        if (Math.abs(lum(at.g) - lum(at.o)) > .12) readable(e, at);
+      };
+      // Inside a drawing a filter needs a box to work on. A line lying flat has none and would
+      // vanish, and Safari has no such filters there at all.
+      const restPart = (e, cs) => {
+        set(e, 'opacity', String(Math.round(Number(cs.opacity) * FAINT * 1000) / 1000));
+        [e].concat(Array.from(e.querySelectorAll('*'))).forEach((x) => {
+          if (x.namespaceURI !== SVG) { if (x.parentElement.namespaceURI === SVG) set(x, 'filter', 'grayscale(1)'); return; }
+          if (!(x instanceof SVGGeometryElement || /^(text|tspan|textPath|use|g)$/.test(x.localName))) return;
+          const c = look(x);
+          if (/^url/.test(c.fill)) set(x, 'filter', 'grayscale(1)'); // a gradient
+          ['fill', 'stroke'].forEach((k) => { if (c[k] === 'none' || /^url/.test(c[k])) return; const v = read(c[k]); if (v[3] && spread(v) > 8) set(x, k, css(grey(v), v[3])); });
+        });
+      };
+      // The ground went pale (a dark footer): white words on it would be gone.
+      const readable = (e, at) => {
+        const own = (x) => { for (let n = x; n; n = n.parentElement) { const cs = look(n); if (!cutOut(cs) && (read(cs.backgroundColor)[3] > .3 || cs.backgroundImage !== 'none')) return true; if (n === e) return false; } return false; };
+        const done = new Set();
+        texts(e).forEach((t) => {
+          const x = t.parentElement;
+          if (done.has(x) || x.namespaceURI === SVG) return;
+          done.add(x);
+          const c = lum(read(look(x).color)), before = Math.abs(c - lum(at.o));
+          if (before > .3 && Math.abs(c - lum(at.g)) < Math.min(.45, before) && !own(x)) setInk(x, css(ink));
+        });
+        // White line icons and logos turn dark with it.
+        (e.localName === 'svg' ? [e] : Array.from(e.querySelectorAll('svg'))).forEach((s) => {
+          if (own(s)) return;
+          let light = 0, dark = 0;
+          s.querySelectorAll('path,rect,circle,ellipse,polygon,polyline,line,text').forEach((p) => {
+            const cs = getComputedStyle(p);
+            [cs.fill, cs.stroke].forEach((v) => { if (v === 'none' || /^url/.test(v)) return; const c = read(v); if (c[3] > .3) lum(c) > .75 ? light++ : dark++; });
+          });
+          if (light && !dark) set(s, 'filter', (s === e ? 'invert(1) ' + faint(look(s)) : 'invert(1)'));
+        });
+      };
+      // The surface under a change goes pale, and the change on it does the talking.
+      const surface = (e, at) => {
+        const cs = look(e), own = read(cs.backgroundColor), image = cs.backgroundImage !== 'none', o = groundOf(e);
+        if (cutOut(cs)) return { g: at.g, o: at.o, tinted: at.tinted };
+        let g = at.g;
+        if (own[3] >= .05) {
+          const flat = over(own, at.o), far = Math.abs(lum(flat) - lum(page)) > .12;
+          const c = far ? mix(grey(own), .09, page) : spread(flat) > 18 ? mix(grey(own), .6, page) : null;
+          if (c) set(e, 'background-color', css(c, own[3]));
+          g = over(c ? c.concat(own[3]) : own, g);
+        }
+        if (image) {
+          const pale = cs.backgroundImage.replace(COLOUR, (v) => { const c = read(v); return css(mix(grey(c), .12, page), c[3]); });
+          if (/url\(/.test(pale)) { // a veil over the photo; the other lists get an entry for it
+            const veil = css(page, .88);
+            set(e, 'background-image', 'linear-gradient(' + veil + ',' + veil + '),' + pale);
+            set(e, 'background-size', 'auto,' + cs.backgroundSize);
+            set(e, 'background-position', '0 0,' + cs.backgroundPosition);
+            set(e, 'background-repeat', 'repeat,' + cs.backgroundRepeat);
+            if (/no-repeat/.test(cs.backgroundRepeat) && !/cover|100%/.test(cs.backgroundSize)) { // an icon, not a photo
+              set(e, 'background-image', pale); ['background-size', 'background-position', 'background-repeat'].forEach((n) => { delete paints.get(e)[''][n]; });
+            } else g = mix(o, .12, page);
+          } else { set(e, 'background-image', pale); g = mix(grey(o), .12, page); }
+        }
+        return { g: g, o: o, tinted: at.tinted };
+      };
+      const lines = (e) => {
+        const cs = look(e);
+        SIDES.forEach((s) => {
+          if (!parseFloat(cs.getPropertyValue('border-' + s + '-width'))) return;
+          const c = read(cs.getPropertyValue('border-' + s + '-color'));
+          if (c[3]) set(e, 'border-' + s + '-color', css(grey(c), c[3] * .3));
+        });
+        shadow(e, cs, (c) => css(grey(c), c[3] * .3));
+      };
+      // A line drawn as a shadow, or a coloured glow. An ordinary drop shadow stays.
+      const shadow = (e, cs, as) => {
+        if (cs.boxShadow === 'none') return;
+        const now = cs.boxShadow.replace(COLOUR, (v) => { const c = read(v); return spread(c) > 24 ? as(c) : v; });
+        if (now !== cs.boxShadow) set(e, 'box-shadow', now);
+      };
+      // What a style sheet draws before and after the content.
+      const pseudos = (e, each) => ['::before', '::after'].forEach((part) => {
+        const cs = getComputedStyle(e, part);
+        if (cs.content !== 'none' && cs.content !== 'normal' && cs.display !== 'none') each(part, cs);
+      });
+      const thin = (e, at) => {
+        const cs = look(e), svg = isPart(e);
+        if (svg && cs.fill === 'none') return;
+        let c = read(svg ? (/^url/.test(cs.fill) ? 'rgb(0,0,0)' : cs.fill) : cs.webkitTextFillColor || cs.color);
+        if (!svg && cutOut(cs) && cs.backgroundImage !== 'none') {
+          c = [0, 1, 2].map((i) => { const l = (cs.backgroundImage.match(COLOUR) || ['rgb(0,0,0)']).map(read); return l.reduce((n, x) => n + x[i], 0) / l.length; }).concat(1);
+          set(e, 'background-image', 'none');
+          set(e, '-webkit-text-fill-color', css(grey(c), FAINT));
+        }
+        if (!c[3]) return;
+        let own = grey(c);
+        const before = Math.abs(lum(own) - lum(at.o));
+        if (before > .3 && Math.abs(lum(own) - lum(at.g)) < Math.min(.45, before)) own = grey(ink).slice(0, 3).concat(c[3]);
+        setInk(e, css(own, FAINT * c[3])); // by alpha: emoji have no other way to step back
+        if (paints.get(e)['::first-letter']) { // a drop cap goes with the words it begins
+          const first = texts(e)[0], m = first && first.parentElement.closest('[data-diff],[data-diff-block],[data-diff-was]');
+          if (m && m !== e && e.contains(m)) set(e, 'color', css(hue(kindOf(m), at.g)), '::first-letter');
+        }
+      };
+
+      // ---- Words that went or came ----
+      const words = (e, kind, at) => {
+        if (SKIP.test(e.localName) || ours(e) || e.hasAttribute('data-diff-hide')) return;
+        kind = kindOf(e) || kind;
+        if (e.namespaceURI === SVG) { if (kindOf(e)) shapes(e, kind, at.g); return; }
+        const cs = look(e), own = read(cs.backgroundColor), g = at.g, t = hue(kind, g), o = groundOf(e);
+        if (PICTURE.test(e.localName)) {
+          keepInk(e, at);
+          if (e.localName === 'object') { if (hasWords(e)) setInk(e, css(t)); kids(e).forEach((c) => words(c, kind, at)); } // what stands in for it when it does not load
+          return;
+        }
+        const faded = Number(cs.opacity);
+        if (faded > .3 && faded < .85) set(e, 'opacity', '1');
+        if (e.localName === 'input' && /^(checkbox|radio|range)$/.test(e.type) || e.localName === 'progress' || e.localName === 'meter') {
+          if (cs.appearance === 'none' && own[3] > .05) { set(e, 'background-color', css(t)); set(e, 'border-color', css(t)); } else set(e, 'accent-color', css(t));
+          return;
+        }
+        let on = { g: g, o: o, tinted: true };
+        const image = cs.backgroundImage !== 'none' && !cutOut(cs), gradient = image && !/url\(/.test(cs.backgroundImage), flat = over(own, g);
+        // A surface of its own, a button or a badge, becomes a pale one of the same colour.
+        if (!cutOut(cs) && (gradient || (own[3] > .05 && (Math.abs(lum(flat) - lum(g)) > .12 || spread(flat) > 24)))) {
+          const empty = !e.firstElementChild && !e.textContent.trim() && e.offsetHeight < 60, c = empty ? t : mix(t, .08, g);
+          set(e, 'background-color', css(c));
+          if (image) set(e, 'background-image', 'none');
+          on = { g: c, o: o, tinted: true };
+        } else if (own[3] >= .05 && !cutOut(cs)) on = { g: over(own, g), o: o, tinted: true };
+        if (cutOut(cs) && cs.backgroundImage !== 'none') { set(e, 'background-image', 'none'); set(e, '-webkit-text-fill-color', css(t)); }
+        if (!/^(td|th|tr|table|thead|tbody|tfoot)$/.test(e.localName)) SIDES.forEach((s) => {
+          if (parseFloat(cs.getPropertyValue('border-' + s + '-width')) && read(cs.getPropertyValue('border-' + s + '-color'))[3]) set(e, 'border-' + s + '-color', css(mix(t, .55, g)));
+        });
+        if (read(cs.color)[3] || cutOut(cs)) setInk(e, css(t));
+        if (kindOf(e)) reline(e, 'currentcolor');
+        if (cs.textShadow !== 'none') set(e, 'text-shadow', 'none');
+        shadow(e, cs, (c) => css(t, c[3] * .55));
+        pseudos(e, (part, ps) => {
+          if (/^["']/.test(ps.content) && ps.content.length > 2 && ps.color !== cs.color && read(ps.color)[3]) setInk(e, css(t), part);
+          else if (/^["']/.test(ps.content) && ps.content.length <= 2 && read(ps.backgroundColor)[3] > .05 && spread(over(read(ps.backgroundColor), at.o)) > 24) set(e, 'background-color', css(t), part);
+        });
+        if (e.localName !== 'select') kids(e).forEach((c) => words(c, kind, on));
+      };
+      // The same for a drawing: lines and letters take the colour, a pale fill stays pale.
+      const shapes = (e, kind, ground) => {
+        if (SKIP.test(e.localName) || ours(e)) return;
+        if (e.namespaceURI !== SVG) { words(e, kind, { g: ground, o: ground, tinted: true }); return; }
+        kind = kindOf(e) || kind;
+        const t = hue(kind, ground), letter = /^(text|tspan|textPath)$/.test(e.localName);
+        if (letter || e instanceof SVGGeometryElement || e.localName === 'use') {
+          const cs = look(e);
+          if (cs.stroke !== 'none') set(e, 'stroke', css(t));
+          if (cs.fill !== 'none') {
+            const c = /^url/.test(cs.fill) ? [0, 0, 0] : read(cs.fill), away = Math.abs(lum(c) - lum(ground));
+            set(e, 'fill', css(letter || away > (cs.stroke === 'none' ? .06 : .2) ? t : mix(t, .03 + away * .4, ground)));
+          }
+        }
+        for (let c = e.firstElementChild; c; c = c.nextElementSibling) shapes(c, kind, ground);
+      };
+
+      // The head of an arrow is drawn once and used by many lines: it takes the colour of each.
+      // What is white in it, a hollow head, stays white.
+      const arrows = () => {
+        const used = new Map();
+        if (document.querySelector('marker')) document.querySelectorAll('svg path,svg line,svg polyline,svg polygon').forEach((e) => {
+          const cs = look(e);
+          [cs.markerStart, cs.markerMid, cs.markerEnd].forEach((v) => {
+            const id = /#([^"')]+)/.exec(v || '');
+            if (id) used.set(id[1], cs.stroke !== 'none' && used.get(id[1]) !== null ? groundOf(e.closest('svg')) : null);
+          });
+        });
+        used.forEach((ground, id) => {
+          const m = ground && document.getElementById(id);
+          if (m) m.querySelectorAll('path,line,polyline,polygon,circle,rect,ellipse').forEach((x) => ['fill', 'stroke'].forEach((k) => {
+            const v = look(x)[k];
+            if (v !== 'none' && !/^url/.test(v) && Math.abs(lum(over(read(v), ground)) - lum(ground)) > .12) set(x, k, 'context-stroke');
+          }));
+        });
+      };
+
+      // An element made pale is painted as a layer of its own, on top of whatever is not: a card
+      // pulled up over a picture would go under it, and so would a label laid on one. Put those
+      // back on top.
+      const inOrder = () => {
+        const rects = new Map(), at = (e) => { let r = rects.get(e); if (!r) rects.set(e, r = e.getBoundingClientRect()); return r; };
+        const meet = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2;
+        const pale = new Set(resting), flat = (e) => { const cs = look(e); return cs.position === 'static' && cs.opacity === '1' && cs.transform === 'none'; };
+        const fresh = resting.filter(flat);
+        const raise = (e) => {
+          const cs = look(e);
+          if (Number(cs.zIndex) > 0) return;
+          if (cs.position === 'static') {
+            if (SIDES.some((s) => cs[s] !== 'auto')) return;
+            set(e, 'position', 'relative');
+          }
+          set(e, 'z-index', '1');
+        };
+        later.forEach(raise);
+        // What was put somewhere, and what floats: the boxes of the paragraphs beside a float lie
+        // over it, and now they would take its clicks. Inside a pale layer the layer has to go up.
+        placed.concat(floats).forEach((e) => {
+          let layer = e;
+          for (let n = up(e); n; n = up(n)) if (pale.has(n)) layer = n;
+          if (fresh.some((f) => f !== layer && meet(at(e), at(f)) && (layer.compareDocumentPosition(f) & 5) === 4 && !layer.contains(f))) raise(layer);
+        });
+        const homes = new Set(fresh.map((f) => f.parentElement).filter(Boolean));
+        homes.forEach((home) => {
+          const before = [];
+          for (let c = home.firstElementChild; c; c = c.nextElementSibling) {
+            if (pale.has(c)) { if (flat(c)) before.push(c); continue; }
+            if (!holds.has(c) && !kindOf(c) && !namesOf(c).length) continue;
+            if (look(c).position === 'static' && look(c).display !== 'contents' && before.slice(-12).some((f) => meet(at(c), at(f)))) set(c, 'isolation', 'isolate');
+          }
+        });
+      };
+
+      // ---- Element by element ----
+      const walk = (e, at) => {
+        if (e.hasAttribute('data-diff-dot')) { set(e, 'background-color', css(hue(sideKind(), at.g))); set(e, 'box-shadow', '0 0 0 1.5px ' + css(at.g)); }
+        if (SKIP.test(e.localName) || ours(e) || e.hasAttribute('data-diff-hide')) return;
+        const kind = kindOf(e), part = isPart(e), names = namesOf(e), cs = look(e);
+        const inside = (on) => kids(e).forEach((c) => walk(c, on));
+        const standing = () => ({ g: cs.backgroundImage !== 'none' && !cutOut(cs) ? groundOf(e) : over(read(cs.backgroundColor), at.g), o: groundOf(e), tinted: at.tinted }); // as the page has it
+        if (dial(e)) { bar(e, at); return; }
+        if (kind) { e.namespaceURI === SVG ? shapes(e, kind, at.g) : words(e, kind, at); return; }
+        if (e.localName === 'col' || e.localName === 'colgroup') { surface(e, at); inside(at); return; }
+        if (/^(tspan|textPath|ruby|rb|rt|rp)$/.test(e.localName) && !names.length) { thin(e, at); inside(at); return; } // no filter reaches a part of a line
+        if (e.hasAttribute('data-diff-value')) {
+          const t = hue(sideKind(), at.g), chosen = e.localName !== 'select' || Array.from(e.options).some((o) => namesOf(o).includes('selected') || (o.selected && o.hasAttribute('data-diff-block')));
+          if (chosen) { words(e, sideKind(), at); return; }
+          keepInk(e, at); // another choice than the one it shows
+          SIDES.forEach((s) => { if (parseFloat(cs.getPropertyValue('border-' + s + '-width'))) set(e, 'border-' + s + '-color', css(mix(t, .55, at.g))); });
+          return;
+        }
+        if (names.length && names.join() !== 'content') {
+          const moved = e.hasAttribute('data-diff-geo'), empty = !e.firstElementChild && !e.textContent.trim();
+          const styled = names.some((n) => /^(style|class|fill|stroke|hidden)$/.test(n)) && !moved;
+          // Text that a style sheet takes from an attribute.
+          const said = names.filter((n) => /^data-|^aria-label$/.test(n) && e.getAttribute(n)).map((n) => ['::before', '::after'].filter((p) => getComputedStyle(e, p).content.includes(e.getAttribute(n)))).flat();
+          if (said.length && !shows.has(e)) {
+            const on = surface(e, at);
+            lines(e); thin(e, on);
+            said.forEach((p) => setInk(e, css(hue(sideKind(), on.g)), p));
+            inside(Object.assign(on, { tinted: true }));
+            return;
+          }
+          if (part) { keepInk(e, at); if (names.some((n) => SHAPE.test(n))) shapes(e, sideKind(), at.g); return; }
+          if (moved && empty) { bar(e, at); return; }
+          const line = /^(a|button|svg|li|td|th|p|h[1-6])$/.test(e.localName), wordy = hasWords(e) || Array.from(e.children).some((c) => c.hasAttribute('data-diff'));
+          if (styled && !line && !(shows.has(e) && wordy && Math.abs(lum(groundOf(e)) - lum(page)) > .2) && e.firstElementChild) {
+            // Its own look changed, so it keeps the colours it has. What stands on it has its own say.
+            const on = standing();
+            if (hasWords(e)) { thin(e, on); on.tinted = true; } else keepInk(e, at);
+            inside(on);
+            return;
+          }
+          if (!shows.has(e)) {
+            if (styled) keepInk(e, at);
+            else if (names.includes('open') && !e.hasAttribute('open')) { for (const s of e.children) if (s.localName === 'summary') words(s, sideKind(), at); }
+            else words(e, sideKind(), at);
+            return;
+          }
+          if (names.includes('tagName')) { words(e, sideKind(), at); return; }
+        } else if (names.length && !holds.has(e)) { keepInk(e, at); return; } // something in it that cannot be pointed at
+        if (!holds.has(e) && !open.has(e) && !solid.has(e) && !bands.has(e)) { rest(e, at); return; }
+
+        // Something inside needs its own treatment, so this one steps back by itself.
+        let on = at;
+        if (!part && cs.display !== 'contents') { on = surface(e, at); lines(e); }
+        if (!part) pseudos(e, (p, ps) => {
+          set(e, 'filter', faint(ps), p);
+          set(e, 'color', ps.color, p); set(e, '-webkit-text-fill-color', ps.webkitTextFillColor, p);
+        });
+        if (e.localName === 'table' && cs.borderCollapse === 'collapse') { // the table draws these, not the cells
+          for (const r of e.rows) { lines(r); for (const c of r.cells) lines(c); }
+        }
+        if (hasWords(e) || (e.localName === 'li' && !part)) { thin(e, on); on = { g: on.g, o: on.o, tinted: true }; }
+        inside(on);
+      };
+      // A bar made of a plain box, or a ring drawn as a gradient up to a value.
+      const dial = (e) => e.getAttribute('data-diff-geo') === 'value' && /gradient/.test(look(e).backgroundImage);
+      const bar = (e, at) => {
+        const cs = look(e), t = css(hue(kindOf(e) || sideKind(), at.g));
+        if (dial(e)) { let n = 0; set(e, 'background-image', cs.backgroundImage.replace(COLOUR, (c) => n++ ? c : t)); return; }
+        set(e, 'background-color', t);
+        if (cs.backgroundImage !== 'none') set(e, 'background-image', 'none');
+      };
+
+      // ---- One column: the old beside the new ----
+      // What cannot stand twice where it is: a value in a two-column list, a choice, a shape.
+      const box = (e) => e.getBoundingClientRect();
+      const add = (node, parent, before) => { parent.insertBefore(node, before); added.push(node); return node; };
+      const drop = (node) => { node.remove(); added.splice(added.indexOf(node), 1); };
+      const bare = (n) => { // without what may be there only once, and without our own marks
+        [n].concat(Array.from(n.querySelectorAll('*'))).forEach((x) => Array.from(x.attributes).forEach((a) => { if (/^(id$|on|data-(diff|sync|align))/.test(a.name)) x.removeAttribute(a.name); }));
+        return n;
+      };
+      const tag = (n, kind) => { n.setAttribute('data-diff-tool', ''); n.setAttribute('data-diff-was', kind); return n; };
+      // The element as it was. Its look by id does not come along with the copy.
+      const copyOf = (e, keep) => {
+        const o = bare(e.cloneNode(true)), was = wasOf(e), cs = look(e);
+        Object.keys(was).forEach((k) => { if (/^(id$|on)/.test(k)) return; was[k] === null ? o.removeAttribute(k) : o.setAttribute(k, was[k]); });
+        if (e.id) keep.forEach((k) => { if (!(k in was) && !o.style.getPropertyValue(k)) o.style.setProperty(k, cs.getPropertyValue(k)); });
+        return tag(o, 'del');
+      };
+      const LINE = ['fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'opacity'];
+      const BOX = ['position', 'display', 'width', 'height', 'top', 'left', 'right', 'bottom', 'margin', 'border-radius', 'float'];
+      const beside = () => {
+        values(); choices(); drawings(); labels(); boxes(); thumbs(); windows(); room();
+      };
+      const values = () => {
+        const plain = (e) => /\S/.test(e.textContent) && !e.querySelector('img,svg,table,ul,ol,p,div,input,select,textarea,button');
+        const meet = (x, y) => { const a = box(x), b = box(y); return a.width && b.width && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2; };
+        const placed = (x) => look(x).gridRowStart !== 'auto' && look(x).gridColumnStart !== 'auto';
+        const jobs = [];
+        document.querySelectorAll('[data-diff-block="ins"]').forEach((now) => {
+          if (now.namespaceURI === SVG || !now.parentElement || !plain(now)) return;
+          const up = look(now.parentElement), prev = now.previousElementSibling;
+          if (/absolute|fixed/.test(look(now).position)) { // placed by hand on the same spot: a page number, a caption on a slide
+            const was = Array.from(now.parentElement.children).find((x) => x.getAttribute('data-diff-block') === 'del' && plain(x) && meet(x, now));
+            if (was) jobs.push([now, was, true]);
+          } else if (prev && prev.getAttribute('data-diff-block') === 'del' && prev.localName === now.localName && plain(prev)
+            && (now.localName === 'dd' ? /grid|flex/.test(up.display) : /grid/.test(up.display) && (up.gridTemplateColumns.split(' ').length > 1 || /^subgrid/.test(up.gridTemplateRows)))
+            && prev.previousElementSibling && prev.previousElementSibling.getAttribute('data-diff-block') !== 'del'
+            && !(placed(now) && placed(prev) && !meet(now, prev))) jobs.push([now, prev, false]); // one more would move every cell after it
+        });
+        jobs.forEach(([now, was, tight]) => {
+          const d = tag(document.createElement('del'), 'del');
+          Array.from(was.childNodes).forEach((n) => d.appendChild(n.nodeType === 1 ? bare(n.cloneNode(true)) : n.cloneNode(true)));
+          if (!tight && was.textContent.trim().length + now.textContent.trim().length > 40) d.style.display = 'block'; // two sentences
+          add(d, now, now.firstChild);
+          was.setAttribute('data-diff-hide', '');
+          if (tight) set(now, 'white-space', 'nowrap');
+        });
+      };
+      // A box that shows one line, or so many, and cuts off the rest: with the old words in it
+      // too, the new ones are what is cut. It gets the room they need. One that is cut even
+      // without them is meant to be, a slide beside the one in view, a text to be unfolded.
+      const WORDS = 'ins[data-diff],del[data-diff],[data-diff-block],[data-diff-was]', OLD = 'del[data-diff],[data-diff-block="del"],[data-diff-was]';
+      const room = () => {
+        const boxes = new Set(), tight = [], maybe = [];
+        document.querySelectorAll(WORDS).forEach((m) => { if (m.namespaceURI !== SVG && m.getClientRects().length) upward(up(m), boxes); });
+        const cutOff = (n) => {
+          const cs = look(n), b = box(n), left = b.left + n.clientLeft, right = left + n.clientWidth, low = b.top + n.clientTop + n.clientHeight;
+          const dots = parseFloat(cs.fontSize), many = cs.webkitLineClamp !== 'none', one = cs.textOverflow !== 'clip' && n.scrollWidth > n.clientWidth + 1; // where the line ends in dots, they hide a letter more
+          return (kindOf(n) ? [n] : Array.from(n.querySelectorAll(WORDS))).some((m) => {
+            const r = document.createRange();
+            r.selectNodeContents(m);
+            return Array.from(r.getClientRects()).some((x) => {
+              const by = one || (many && x.bottom > low - x.height) ? -dots : 1;
+              return x.width && (x.bottom - low > x.height * .3 || (cs.direction === 'rtl' ? x.left < left - by : x.right > right + by));
+            });
+          });
+        };
+        boxes.forEach((n) => {
+          const cs = look(n), high = n.scrollHeight > n.clientHeight + 1;
+          if (!/hidden|clip/.test(cs.overflowX + cs.overflowY) || !(high || n.scrollWidth > n.clientWidth + 1)) return;
+          if (n.clientHeight < 12 || n.clientWidth < 20 || (n.getAnimations && n.getAnimations().length)) return; // closed, or on its way
+          if (kids(n).every((c) => /^(inline|contents|none)/.test(look(c).display))) { if (cutOff(n)) tight.push(n); }
+          else if (high && n.querySelector(OLD)) maybe.push(n);
+        });
+        if (maybe.length) {
+          rule([OLD + '{display:none!important}']);
+          tight.push.apply(tight, maybe.filter((n) => n.scrollHeight <= n.clientHeight + 1));
+          rule([]);
+        }
+        tight.forEach((n) => {
+          const cs = look(n);
+          if (cs.whiteSpace === 'nowrap') set(n, 'white-space', 'normal');
+          if (cs.webkitLineClamp !== 'none') set(n, 'display', 'block');
+          set(n, 'max-height', 'none');
+          set(n, 'min-height', 'max-content');
+        });
+      };
+      // Page content inside a drawing has a window of a fixed height: with the old words before
+      // them, the new ones would be cut off.
+      const windows = () => document.querySelectorAll('svg foreignObject').forEach((f) => {
+        if (!f.querySelector(MARKS)) return;
+        const low = Math.max.apply(null, Array.from(f.querySelectorAll('*')).map((c) => box(c).bottom)), svg = f.closest('svg'), over = low - box(svg).bottom;
+        if (low < box(f).bottom + 1) return;
+        [f, svg].forEach((e) => set(e, 'overflow', 'visible'));
+        if (over > 0) set(svg, 'margin-bottom', Math.ceil(parseFloat(look(svg).marginBottom) + over) + 'px');
+      });
+      const choices = () => document.querySelectorAll('select[data-diff-value]').forEach((s) => {
+        const was = Array.from(s.options).find((o) => (namesOf(o).includes('selected') && wasOf(o).selected != null) || (o.getAttribute('data-diff-block') === 'del' && o.hasAttribute('selected'))), now = s.selectedOptions[0];
+        if (!was || !now || was === now || /grid/.test(look(s.parentElement).display)) return;
+        const d = tag(document.createElement('del'), 'del');
+        d.textContent = was.textContent.trim();
+        d.style.marginInlineEnd = '.6em';
+        add(d, s.parentNode, s);
+      });
+      const drawings = () => {
+        const pairs = [];
+        document.querySelectorAll('svg [data-diff-attr]').forEach((e) => {
+          if (!isPart(e) || !e.getBBox || !namesOf(e).some((n) => SHAPE.test(n)) || e.querySelector(MARKS) || e.closest('defs,symbol,clipPath,mask,marker,pattern,[data-diff-block]')) return;
+          pairs.push([e, add(copyOf(e, LINE), e.parentNode, e)]);
+        });
+        // The smaller of the two goes in front.
+        const dash = (x) => parseFloat(getComputedStyle(x).strokeDasharray) || 0, size = (x) => { const b = x.getBBox(); return b.width * b.height; };
+        const front = pairs.map(([e, o]) => namesOf(e).includes('stroke-dasharray') ? dash(o) < dash(e) : look(e).fill !== 'none' && size(o) < size(e));
+        // Of a line chart only the stretches that moved.
+        const steps = (x) => {
+          const v = x.getAttribute(x.localName === 'path' ? 'd' : 'points') || '';
+          if (x.localName === 'path' && !/^\s*M[^a-zA-Z]+(L[^a-zA-Z]+)*$/.test(v)) return [];
+          const n = (v.match(/-?[\d.]+/g) || []).map(Number), at = [];
+          for (let i = 0; i + 1 < n.length; i += 2) at.push(n[i] + ',' + n[i + 1]);
+          return at.slice(1).map((p, i) => 'M' + at[i] + 'L' + p);
+        };
+        pairs.forEach(([e, o], i) => {
+          if (front[i]) e.parentNode.insertBefore(o, e.nextSibling);
+          if (!/^(path|polyline)$/.test(e.localName) || look(e).fill !== 'none') return;
+          const a = steps(o), z = steps(e), same = z.filter((x) => a.includes(x));
+          if (!same.length) return;
+          const cs = look(e), draw = (list, kind) => {
+            if (!list.length) return;
+            const p = document.createElementNS(SVG, 'path');
+            p.setAttribute('d', list.join(''));
+            LINE.concat('stroke-dasharray').forEach((k) => p.style.setProperty(k, cs.getPropertyValue(k)));
+            add(tag(p, kind), e.parentNode, e);
+          };
+          draw(same, ''); draw(a.filter((x) => !same.includes(x)), 'del'); draw(z.filter((x) => !same.includes(x)), 'ins');
+          drop(o);
+          e.setAttribute('data-diff-hide', 'line');
+        });
+      };
+      // An old and a new label on the same spot are set side by side.
+      const labels = () => {
+        const jobs = [], used = new Set();
+        document.querySelectorAll('svg text[data-diff-block="ins"]').forEach((now) => {
+          const r = box(now), by = r.height * 1.2;
+          const was = Array.from(now.closest('svg').querySelectorAll('text[data-diff-block="del"]')).find((x) => { const q = box(x); return !used.has(x) && q.left < r.right && r.left < q.right && q.top < r.bottom + by && r.top < q.bottom + by; });
+          if (was) { used.add(was); jobs.push([now, was, r.height]); }
+        });
+        jobs.forEach(([now, was, h]) => {
+          if (now.querySelector('[x],[y],[dx],[dy]')) { set(was, 'transform', 'translateY(-' + Math.round(h * 1.1) + 'px)'); return; } // several lines
+          const t = tag(document.createElementNS(SVG, 'tspan'), 'del');
+          t.textContent = was.textContent.trim() + '\u00a0';
+          add(t, now, now.firstChild);
+          const home = frameOf(now), r = box(now);
+          if (home && r.width > home.width - 6 && home.height > h * 2.1) { // too wide for its box: one above the other
+            drop(t);
+            const step = now.getBBox().height * .55;
+            [[was, -step], [now, step]].forEach(([e, by]) => set(e, 'translate', '0 ' + Math.round(by * 10) / 10 + 'px'));
+          } else was.setAttribute('data-diff-hide', '');
+        });
+        // Inside one label a margin has no effect: a space stands between old and new instead.
+        document.querySelectorAll('svg tspan[data-diff-block="del"]').forEach((e) => {
+          const next = e.nextSibling;
+          if (!next || next.nodeType !== 1 || next.getAttribute('data-diff-block') !== 'ins' || /[xy]/.test(next.getAttributeNames().join()) || /\s$/.test(e.textContent) || /^\s/.test(next.textContent)) return;
+          const s = tag(document.createElementNS(SVG, 'tspan'), '');
+          s.textContent = '\u00a0';
+          add(s, e.parentNode, next);
+        });
+      };
+      // The box a label stands in: the smallest shape around its middle.
+      const frameOf = (label) => {
+        const r = box(label), x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
+        return Array.from(label.closest('svg').querySelectorAll('rect,circle,ellipse,polygon,path[d*="z" i]')).map(box)
+          .filter((q) => q.left < x && x < q.right && q.top < y && y < q.bottom && q.height > r.height && q.width > r.height * 2)
+          .sort((a, b) => a.width * a.height - b.width * b.height)[0];
+      };
+      // Bars made of plain boxes, as long as the old one does not push anything aside.
+      const boxes = () => {
+        const jobs = [], rings = [];
+        document.querySelectorAll('[data-diff-geo]').forEach((e) => {
+          if (e.namespaceURI === SVG || PICTURE.test(e.localName) || /^(input|button|select|textarea|progress|meter|hr|canvas)$|-/.test(e.localName) || e.firstElementChild || /\S/.test(e.textContent) || e.closest('[data-diff-block]')) return;
+          const cs = look(e), up = look(e.parentElement).display;
+          if (dial(e)) { rings.push(e); return; }
+          const free = cs.position === 'absolute';
+          if (!free && (cs.display !== 'block' || e.offsetHeight > 60 || /flex|grid/.test(up))) return;
+          jobs.push({ e: e, free: free, top: box(e).top, high: e.parentElement.offsetHeight });
+        });
+        rings.forEach((e) => add(copyOf(e, BOX), e.parentNode, e).setAttribute('data-diff-geo', 'value'));
+        jobs.forEach((j) => { j.o = add(copyOf(j.e, BOX), j.e.parentNode, j.e); });
+        jobs.forEach((j) => { j.h = j.e.offsetHeight; j.oh = j.o.offsetHeight; j.front = j.o.offsetWidth * j.oh < j.e.offsetWidth * j.h; });
+        jobs.forEach((j) => {
+          if (j.front) j.e.parentNode.insertBefore(j.o, j.e.nextSibling);
+          if (j.free) return;
+          if (j.front) { j.o.style.setProperty('position', 'relative'); j.o.style.setProperty('margin-top', -j.h + 'px', 'important'); }
+          else j.o.style.setProperty('margin-bottom', -j.oh + 'px', 'important');
+        });
+        jobs.filter((j) => Math.abs(box(j.e).top - j.top) > 1 || Math.abs(j.e.parentElement.offsetHeight - j.high) > 1).forEach((j) => drop(j.o));
+      };
+      const small = (r) => r.width < 90 && r.height < 90;
+      const thumbs = () => {
+        const jobs = [];
+        document.querySelectorAll('img[data-diff-attr]').forEach((e) => {
+          const r = box(e);
+          if (!r.width || !small(r) || !namesOf(e).includes('src') || !wasOf(e).src || /absolute|fixed/.test(look(e).position) || /grid/.test(look(e.parentElement).display) || e.closest('[data-diff-block]')) return;
+          jobs.push(e);
+        });
+        jobs.forEach((e) => add(copyOf(e, BOX), e.parentNode, e));
+      };
+
+      // ---- Pictures ----
+      // A picture cannot turn red or green. A small one gets a ring. On a large one a tag says
+      // what became of it, and one that was replaced keeps its old self, small, in its corner:
+      // on a layer of our own over the page, so that nothing on the page moves.
+      let spots = [], layer = null, due = 0;
+      const pictures = () => {
+        document.querySelectorAll('img,canvas,video,iframe,embed,object').forEach((e) => {
+          if (e.closest('[data-diff-hide]') || (ours(e) && !kindOf(e))) return;
+          const names = namesOf(e), was = names.includes('src') && /^(img|canvas)$/.test(e.localName) ? wasOf(e).src : null;
+          const up = e.parentElement, alone = up && (up.localName === 'ins' || up.localName === 'del' || up.localName === 'picture') ? up : null, kind = kindOf(e) || (alone && kindOf(alone)) || '';
+          const r = box(e);
+          if (!r.width || !r.height || (!was && !kind)) return;
+          if (small(r)) { set(e, 'outline', '2px solid ' + css(hue(kind || 'ins', groundOf(e.parentElement)))); set(e, 'outline-offset', '2px'); return; }
+          spots.push({ e: e, was: was, kind: kind });
+        });
+      };
+      const LOOK = '.at{position:absolute;overflow:hidden}'
+        + '.tag{position:absolute;left:10px;top:10px;padding:1px 7px;border-radius:4px;background:rgba(255,255,255,.94);font:600 12px/1.6 system-ui,"Hiragino Sans","Noto Sans JP",sans-serif}'
+        + '.del{color:' + css(HUES.del.pale) + '}.ins{color:' + css(HUES.ins.pale) + '}'
+        + '.old{position:absolute;left:12px;bottom:12px;box-sizing:border-box;border:3px solid #fff;border-radius:6px;overflow:hidden;background:#fff}'
+        + '.old img{display:block;width:100%;height:100%;object-fit:cover}.old .tag{left:6px;top:6px;font-size:11px}';
+      // The part of e that can be seen: a scrolling box shows only some of what it holds.
+      const inView = (e) => {
+        const r = box(e), v = [r.left, r.top, r.right, r.bottom];
+        if (!(e.checkVisibility ? e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) : e.getClientRects().length)) return null;
+        for (let n = e.parentElement; n && n !== document.body && n !== root; n = n.parentElement) {
+          const cs = getComputedStyle(n);
+          if (cs.overflowX === 'visible' && cs.overflowY === 'visible') continue;
+          const b = box(n);
+          if (cs.overflowX !== 'visible') { v[0] = Math.max(v[0], b.left); v[2] = Math.min(v[2], b.right); }
+          if (cs.overflowY !== 'visible') { v[1] = Math.max(v[1], b.top); v[3] = Math.min(v[3], b.bottom); }
+        }
+        return v[2] - v[0] > 40 && v[3] - v[1] > 24 ? { r: r, v: v } : null;
+      };
+      const place = () => {
+        due = 0;
+        if (!spots.length && !layer) return;
+        if (!layer) {
+          layer = document.createElement('div');
+          layer.setAttribute('data-diff-tool', '');
+          layer.setAttribute('aria-hidden', 'true');
+          layer.style.cssText = 'all:initial;position:absolute;left:0;top:0;width:0;height:0;z-index:2147483646;pointer-events:none';
+          layer.attachShadow({ mode: 'open' }).innerHTML = '<style>' + LOOK + '</style><div></div>';
+        }
+        if (!layer.isConnected) root.appendChild(layer);
+        const home = box(layer), part = (cls, text) => { const s = document.createElement('span'); s.className = 'tag ' + cls; s.textContent = text; return s; };
+        layer.shadowRoot.lastChild.replaceChildren(...spots.map((s) => {
+          const at = document.createElement('div'), seen = s.e.isConnected && inView(s.e);
+          if (!seen) return at;
+          const r = seen.r, v = seen.v;
+          at.className = 'at';
+          at.style.cssText = 'left:' + (r.left - home.left) + 'px;top:' + (r.top - home.top) + 'px;width:' + r.width + 'px;height:' + r.height + 'px;clip-path:inset(' + [v[1] - r.top, r.right - v[2], r.bottom - v[3], v[0] - r.left].map((n) => Math.max(0, n) + 'px').join(' ') + ')';
+          if (!s.was) { at.append(s.kind === 'del' ? part('del', '削除') : part('ins', '追加')); return at; }
+          if (!s.old) {
+            s.old = document.createElement('div');
+            s.old.className = 'old';
+            const i = document.createElement('img');
+            i.src = s.was; i.alt = '';
+            s.old.append(i, part('del', '前'));
+          }
+          const w = Math.max(84, Math.min(300, r.width * .34));
+          s.old.style.width = w + 'px'; s.old.style.height = w * r.height / r.width + 'px';
+          at.append(part('ins', '後'), s.old);
+          return at;
+        }));
+      };
+      const placeSoon = () => { if (!due && layer && layer.isConnected) due = requestAnimationFrame(place); };
+
+      // ---- Putting it on the page ----
+      const write = () => {
+        const numbers = new Map(), rules = [];
+        paints.forEach((p, e) => {
+          const key = JSON.stringify(p);
+          let n = numbers.get(key);
+          if (n === undefined) {
+            numbers.set(key, n = numbers.size + 1);
+            Object.keys(p).forEach((part) => {
+              const list = Object.keys(p[part]).map((k) => k + ':' + p[part][k] + '!important').join(';');
+              rules.push('[data-diff-paint="' + n + '"]' + part + '{' + list + '}');
+            });
+          }
+          e.setAttribute('data-diff-paint', String(n));
+          // Only an inline !important is stronger than a layer.
+          const inline = e.getAttribute('style');
+          if (inline && inline.indexOf('!') >= 0 && p['']) Object.keys(p['']).forEach((k) => {
+            if (!e.style.getPropertyPriority(k)) return;
+            forced.push([e, k, e.style.getPropertyValue(k)]);
+            e.style.setProperty(k, p[''][k], 'important');
+          });
+        });
+        rule(rules);
+      };
+      // The first layer of all: what is !important in it is stronger than any rule of the page.
+      const FIXED = '[data-diff-hide]{display:none!important}[data-diff-hide="line"]{display:inline!important;stroke:transparent!important}'
+        + ':where(del[data-diff-was]){margin-inline-end:.32em;text-decoration:none!important;background:none!important}';
+      const rule = (rules) => {
+        if (!sheet || !sheet.isConnected) {
+          sheet = document.createElement('style');
+          sheet.setAttribute('data-diff-tool', 'paint');
+          document.head.insertBefore(sheet, document.head.firstChild);
+        }
+        const text = '@layer diff-paint{' + FIXED + rules.join('\n') + '}';
+        if (sheet.textContent !== text) sheet.textContent = text;
+        if (!shadows.size || !rules.length || !('adoptedStyleSheets' in Document.prototype)) return;
+        shared = shared || new CSSStyleSheet();
+        shared.replaceSync(text);
+        shadows.forEach((s) => { s.adoptedStyleSheets = Array.from(s.adoptedStyleSheets).concat(shared); });
+      };
+      // Under "transition: all" our colours would fade in, and be read half way the next time.
+      // The page's own transitions, the ones already running, go on.
+      const running = () => (document.getAnimations ? document.getAnimations() : []);
+      const settle = (own) => running().forEach((a) => {
+        if (!own.has(a) && /color|fill|stroke|filter|background|shadow|outline/.test(a.transitionProperty || '')) a.cancel();
+      });
+      // light: only what was added to the page.
+      const off = (light) => {
+        added.forEach((n) => n.remove());
+        added = [];
+        if (light) return;
+        rule([]);
+        [document].concat(Array.from(shadows)).forEach((r) => r.querySelectorAll('[data-diff-paint]').forEach((e) => e.removeAttribute('data-diff-paint')));
+        shadows.forEach((s) => { if (shared) s.adoptedStyleSheets = Array.from(s.adoptedStyleSheets).filter((x) => x !== shared); });
+        shadows = new Set();
+        document.querySelectorAll('[data-diff-hide]').forEach((e) => e.removeAttribute('data-diff-hide'));
+        forced.forEach((f) => f[0].style.setProperty(f[1], f[2], 'important'));
+        forced = [];
+        document.querySelectorAll('[data-diff-whole="no"]').forEach((e) => e.setAttribute('data-diff-whole', ''));
+      };
+      const on = () => {
+        const own = new Set(running());
+        off();
+        spots = [];
+        // Nothing to point at, on this side or the other: the page is left as it is.
+        if (!document.body || !(document.body.querySelector(MARKS) || document.querySelector('style[data-diff-any]'))) { place(); return; }
+        settle(own);
+        styles = new Map(); grounds = new Map(); paints = new Map();
+        if (oneColumn()) beside();
+        page = paper();
+        const says = read(look(document.body).color);
+        ink = Math.abs(lum(says) - lum(page)) > .5 ? says : lum(page) < .5 ? [230, 232, 235] : [31, 35, 40];
+        survey();
+        const back = groundOf(document.body);
+        let at = { g: back, o: back, tinted: false };
+        if ((lum(back) < .62 && spread(back) > 90) || Math.abs(lum(back) - lum(page)) > .12) {
+          const pale = mix(grey(back), .1, page);
+          [root, document.body].forEach((e) => { set(e, 'background-color', css(pale)); set(e, 'background-image', 'none'); });
+          at = { g: pale, o: back, tinted: false };
+        }
+        if (hasWords(document.body)) { thin(document.body, at); at.tinted = true; }
+        for (let c = document.body.firstElementChild; c; c = c.nextElementSibling) walk(c, at);
+        if (oneColumn()) pictures();
+        arrows();
+        inOrder();
+        write();
+        settle(own);
+        if (oneColumn()) unbroken();
+        place();
+      };
+
+      // Numbers are not broken in two, unless they would stick out of their cell. Old and new may
+      // come under each other first.
+      const unbroken = () => {
+        const out = () => Array.from(document.querySelectorAll('[data-diff-whole=""]')).filter((e) => {
+          const line = e.closest('td,th,p,li,dd,dt,div,h1,h2,h3,h4,h5,h6');
+          return line && e.getClientRects().length && box(e).right > box(line).right - parseFloat(getComputedStyle(line).paddingRight) + 1;
+        });
+        const wide = out();
+        wide.forEach((e) => {
+          const prev = e.previousSibling;
+          if (!prev || prev.nodeType !== 1 || !prev.hasAttribute('data-diff')) return;
+          const gap = document.createElement('wbr');
+          gap.setAttribute('data-diff-tool', '');
+          gap.style.whiteSpace = 'normal';
+          add(gap, e.parentNode, e);
+        });
+        if (wide.length) out().forEach((e) => e.setAttribute('data-diff-whole', 'no'));
+      };
+
+      return { on: on, off: off, place: placeSoon };
     }
 
     // Fragment links have their href stripped by buildHtmlDiffOutput(), so
@@ -3736,9 +4619,86 @@
     for (var j = 0; j < padded.length; j++){
       var el = padded[j];
       el.style.paddingBottom = el.getAttribute(ALIGN_PAD_ATTR + '-was') || '';
+      el.alignSize = 0;
       el.removeAttribute(ALIGN_PAD_ATTR);
       el.removeAttribute(ALIGN_PAD_ATTR + '-was');
     }
+    Array.prototype.forEach.call(document.querySelectorAll('[data-align-high]'), function(r){
+      r.style.height = r.getAttribute('data-align-high');
+      if (!r.getAttribute('style')) r.removeAttribute('style');
+      r.removeAttribute('data-align-high');
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-align-span]'), function(c){
+      c.rowSpan = Number(c.getAttribute('data-align-span'));
+      c.removeAttribute('data-align-span');
+    });
+  }
+
+  // The rows of a table are levelled one by one: a row is as tall as the one beside it, and where
+  // only the other side has a row, an empty one keeps its place. A table whose rows are not laid
+  // out as rows here, or not all numbered, stays the one block it is to the flow around it.
+  function syncTables(){
+    var out = {};
+    Array.prototype.forEach.call(document.querySelectorAll('table[data-sync-index]'), function(t){
+      var rows = Array.prototype.filter.call(t.querySelectorAll('tr'), function(r){ return r.closest('table') === t; });
+      var fit = rows.length && drawn(t) && rows.every(function(r){ return r.hasAttribute('data-sync-row') && /^(table-row|none)$/.test(alignDisplayOf(r)); });
+      if (fit) out[t.getAttribute('data-sync-flow') + ':' + t.getAttribute('data-sync-index')] = { table: t, rows: rows };
+    });
+    return out;
+  }
+  function measureRows(){
+    var out = {}, tables = syncTables();
+    Object.keys(tables).forEach(function(k){
+      out[k] = {};
+      tables[k].rows.forEach(function(r){ out[k][r.getAttribute('data-sync-row')] = [r.getBoundingClientRect().height, r.parentNode.localName]; });
+    });
+    return out;
+  }
+  function levelRows(others){
+    var tables = syncTables();
+    Object.keys(tables).forEach(function(k){
+      var theirs = others[k], here = {}, high = {}, prev = null;
+      if (!theirs) return;
+      tables[k].rows.forEach(function(r){ var n = r.getAttribute('data-sync-row'); here[n] = r; high[n] = r.getBoundingClientRect().height; });
+      var order = Object.keys(Object.assign({}, here, theirs)).map(Number).sort(function(a, b){ return a - b; });
+      order.forEach(function(n, i){
+        var h = theirs[n] ? theirs[n][0] : 0;
+        if (here[n]){
+          prev = here[n];
+          if (h <= high[n] + .5) return;
+          prev.setAttribute('data-align-high', prev.style.height);
+          prev.style.height = h + 'px';
+        } else if (h >= 1){
+          var next = order.slice(i + 1).map(function(m){ return here[m]; }).filter(Boolean)[0];
+          prev = standInRow(tables[k].table, theirs[n][1], prev, next, h) || prev;
+        }
+      });
+    });
+  }
+  function standInRow(table, section, prev, next, height){
+    var after = prev && (prev.parentNode.localName === section || !next || next.parentNode.localName !== section);
+    var into = after ? prev.parentNode : next ? next.parentNode : null, before = after ? prev.nextSibling : next;
+    if (!into) return null;
+    // The first row settles the widths of a fixed table.
+    if (!prev && window.getComputedStyle(table).tableLayout === 'fixed') return null;
+    var rows = Array.prototype.filter.call(into.children, function(r){ return r.localName === 'tr' && alignDisplayOf(r) !== 'none'; });
+    var at = after ? rows.indexOf(prev) + 1 : rows.indexOf(next), crossed = false;
+    for (var i = 0; i < at; i++) Array.prototype.forEach.call(rows[i].cells, function(c){
+      if (c.rowSpan < 2 || i + c.rowSpan <= at) return;
+      if (!c.hasAttribute('data-align-span')) c.setAttribute('data-align-span', c.rowSpan);
+      c.rowSpan += 1;
+      crossed = true;
+    });
+    var tr = document.createElement('tr'), td = document.createElement('td'), pair = document.createElement('tr');
+    [tr, pair].forEach(function(r){ r.setAttribute(ALIGN_ATTR, ''); });
+    tr.style.cssText = 'height:' + height + 'px;border:0;background:none;box-shadow:none;pointer-events:none;';
+    td.style.cssText = 'height:auto;padding:0;border:0;background:none;box-shadow:none;';
+    td.colSpan = crossed ? 1 : alignColumnsOf(table);
+    tr.appendChild(td);
+    pair.style.display = 'none'; // two rows, so that the stripes of those below stay as they are
+    into.insertBefore(tr, before);
+    into.insertBefore(pair, tr.nextSibling);
+    return pair;
   }
 
   // The correspondence table is split by "flow" (data-sync-flow). A container
@@ -3748,24 +4708,11 @@
   // collectHtmlSyncUnits on the parent side). Here we only target elements for
   // "one level" (elements whose data-sync-depth matches) and tally them per flow.
   //
-  // The vertical amount each block occupies is measured as the distance from
-  // "this block's top edge to the next block's top edge in the same flow."
-  // The approach of summing the block's own height plus its own top/bottom
-  // margins (blockExtent on the Markdown View side) can double-count margin
-  // collapsing between neighbors. Markdown View stops the collapsing itself by
-  // setting its own .md-split-pane to flex-direction: column, but here we
-  // can't change the pasted page's own layout at all (preserving the page's
-  // appearance is the whole point of this View, so we can't change body's
-  // display mode just to work out correspondences). Measuring by "the
-  // difference in actually rendered positions" works correctly regardless of
-  // whether collapsing is happening.
+  // A block is as tall as it is by itself. What lies between two blocks -- margins, the padding
+  // of the boxes around them, a loose line of text -- is charged to neither. Charged to the block
+  // above, it opened a gap between the last item of a list and the one the other side has not.
+  // Whatever is still missing is put right above the next block both sides have (levelPoints).
   //
-  // For the end of a flow (the bottom edge of the amount the last block
-  // occupies), use the whole document's height for the top-level flow
-  // (flow="0", directly under body), and otherwise use the bottom edge of the
-  // container that produced that flow itself ([data-sync-flow-root]).
-  // Spilling outside the container and eating into the next sibling would
-  // misjudge the container's own height.
   // An element laid out BY a side-by-side container is not something to align against.
   // Its position is decided by the container -- a flex row, a grid, a table row -- not by
   // the block flow, so "make this one taller so its counterpart lines up" has no meaning,
@@ -3785,69 +4732,17 @@
     return false;
   }
 
-  var pristineBlocks = null, pristineSeq = -1;
+  function inLine(el){ return /^inline/.test(alignDisplayOf(el)); }
 
   function measureLevelBlocks(level){
-    var nodes = document.querySelectorAll('[data-sync-depth="' + level + '"]');
-    var byFlow = {}, empties = {};
-    for (var i = 0; i < nodes.length; i++){
-      var el = nodes[i];
-      var flow = el.getAttribute('data-sync-flow');
-      var idx = Number(el.getAttribute('data-sync-index'));
-      if (!byFlow[flow]) byFlow[flow] = [];
-      if (!empties[flow]) empties[flow] = [];
-      // An element that generates no box at all -- display:none, the hidden attribute, a
-      // collapsed tab panel or accordion body -- reports a rect of all zeros, top
-      // included. Feeding that into the sort below put it at the head of the flow and
-      // turned "this block's height = the next block's top - my top" into "the distance
-      // from the top of the document", so a collapsed panel measured thousands of pixels
-      // tall and the opposite pane was padded to match. Measured on
-      // tabs-{before,after}.html: the two source documents render ~4,200px tall, and both
-      // panes came out 64,239px -- 94% of the right pane was spacer, including two single
-      // spacers of 14,483px, each taller than the whole document. edge-cases, the other
-      // fixture with hidden content, was inflated 5.1x the same way.
-      // Record it as occupying zero height (which is the truth, and lets the opposite side
-      // still pad for a panel that IS open over there) but keep it out of the neighbour
-      // chain, since it has no position to chain from.
-      if (!drawn(el)){ empties[flow].push(idx); continue; }
-      if (isAlignItemOfRow(el)) continue;
-      byFlow[flow].push({ index: idx, top: el.getBoundingClientRect().top, el: el });
-    }
     var blocks = {};
-    for (var flow in empties){ if (!byFlow[flow]) byFlow[flow] = []; }
-    for (var flow in byFlow){
-      var items = byFlow[flow];
-      items.sort(function(a, b){ return a.top - b.top; });
-      var boundary;
-      if (flow === '0'){
-        boundary = pageHeight();
-      } else {
-        var root = document.querySelector('[data-sync-flow-root="' + flow + '"]');
-        boundary = root ? root.getBoundingClientRect().bottom
-                        : (items.length ? items[items.length - 1].top : 0);
-      }
-      var boundaryEl = flowContainer(flow) || document.body;
-      var flowBlocks = {};
-      for (var j = 0; j < items.length; j++){
-        var next = (j + 1 < items.length) ? items[j + 1].top : boundary;
-        // The last block inside a box stops at the bottom of that box. Measuring it across
-        // to whatever starts the next box charges it for the box's own bottom padding and
-        // the gap between boxes, and that bill differs between the panes whenever one side
-        // has an extra row: on the portal fixture the before pane's last row of a card ran
-        // all the way to the next card's header, the after pane's ran only as far as the row
-        // it gained, and the after pane was padded by the difference -- 65px of blank opened
-        // up inside a row whose text is identical on both sides.
-        var frame = nearestAlignFrame(items[j].el, boundaryEl);
-        if (frame && (j + 1 >= items.length || !frame.contains(items[j + 1].el))){
-          var fb = alignFrameContentBottom(frame);
-          if (fb < next) next = fb;
-        }
-        flowBlocks[items[j].index] = Math.max(0, next - items[j].top);
-      }
-      var none = empties[flow] || [];
-      for (var z = 0; z < none.length; z++) flowBlocks[none[z]] = 0;
-      blocks[flow] = flowBlocks;
-    }
+    Array.prototype.forEach.call(document.querySelectorAll('[data-sync-depth="' + level + '"]'), function(el){
+      var flow = el.getAttribute('data-sync-flow'), there = drawn(el);
+      if (!blocks[flow]) blocks[flow] = {};
+      if (there && isAlignItemOfRow(el)) return;
+      // What is not drawn, like a closed panel, takes up no room, and a word in a line none of its own.
+      blocks[flow][el.getAttribute('data-sync-index')] = there && !inLine(el) ? el.getBoundingClientRect().height : 0;
+    });
     return blocks;
   }
 
@@ -3879,16 +4774,6 @@
     }
     return null;
   }
-  // The bottom of a framed container's content -- its own bottom border and padding belong
-  // to the box, not to the last block inside it.
-  function alignFrameContentBottom(el){
-    var r = el.getBoundingClientRect();
-    try {
-      var cs = window.getComputedStyle(el);
-      return r.bottom - (parseFloat(cs.borderBottomWidth) || 0) - (parseFloat(cs.paddingBottom) || 0);
-    } catch (e) { return r.bottom; }
-  }
-
   // Which blocks of this level open a box of their own, i.e. sit in a different framed
   // container than the block before them. Sent to the opposite pane alongside the heights.
   //
@@ -3972,11 +4857,12 @@
     try { return el ? (window.getComputedStyle(el).display || '') : ''; } catch (e) { return ''; }
   }
   // The usual height-alignment div that blends into the background and
-  // stays invisible.
+  // stays invisible. alignSize is how much room it opens (see resizePad).
   function makeAlignSpacer(height){
     var spacer = document.createElement('div');
     spacer.setAttribute(ALIGN_ATTR, '');
-    spacer.style.cssText = 'margin:0;padding:0;border:0;height:' + height + 'px;background-color:transparent;';
+    spacer.style.cssText = 'display:flow-root;margin:0;padding:0;border:0;height:' + height + 'px;background-color:transparent;';
+    spacer.alignSize = height;
     return spacer;
   }
   // If the container has a gap, inserting a spacer as a sibling opens up one
@@ -4033,6 +4919,8 @@
     var gap = (container && container.firstElementChild) ? alignRowGapOf(container) : 0;
     var spacer = makeAlignSpacer(Math.max(0, height - gap));
     if (gap > 0 && height < gap) spacer.style.marginBottom = (height - gap) + 'px';
+    spacer.alignSize = height;
+    spacer.alignGap = gap;
     return spacer;
   }
   // A full empty row, for inserting directly under a table row group
@@ -4139,17 +5027,19 @@
   // path that reconciles the actual rendered result and pushes in the
   // difference), we've confirmed by measurement that border-spacing's one
   // extra unit shows up directly as drift (see alignRowSpacingOf).
-  // Padding put where nothing is drawn moves nothing. A <details> draws its <summary> first
-  // whatever stands before it in the source, so padding above the summary belongs above the
-  // whole section; and what lands inside a closed section, or a hidden panel, belongs below it.
+  // Padding put where nothing is drawn moves nothing. A <details> draws its <summary> first and
+  // a <fieldset> its <legend>, whatever stands before it in the source, so padding above such a
+  // heading belongs above the whole section; and what lands inside a closed section, or a hidden
+  // panel, belongs below it.
   function clearOfFolds(parent, beforeNode){
     for (var i = 0; i < 20 && parent && parent !== document.body && parent.parentNode; i++){
       var box = null, above = false;
       for (var p = parent; p && p !== document.body && !drawn(p); p = p.parentElement) box = p;
-      if (!box && parent.localName === 'details'){
-        var head = parent.querySelector('summary');
-        if (head && head.parentNode === parent && beforeNode && (beforeNode === head || (beforeNode.compareDocumentPosition(head) & 4))){ box = parent; above = true; }
-        else if (!parent.open) box = parent;
+      var heading = { details: 'summary', fieldset: 'legend' }[parent.localName];
+      if (!box && heading){
+        var head = Array.prototype.filter.call(parent.children, function(e){ return e.localName === heading; })[0];
+        if (head && beforeNode && (beforeNode === head || (beforeNode.compareDocumentPosition(head) & 4))){ box = parent; above = true; }
+        else if (heading === 'summary' && !parent.open) box = parent;
       }
       if (!box) break;
       parent = box.parentNode;
@@ -4332,6 +5222,7 @@
     var already = parseFloat(row.getAttribute(ALIGN_PAD_ATTR) || '0');
     var base = (parseFloat(window.getComputedStyle(row).paddingBottom) || 0) - already;
     row.setAttribute(ALIGN_PAD_ATTR, String(already + height));
+    row.alignSize = already + height;
     row.style.paddingBottom = (base + already + height) + 'px';
     return row;
   }
@@ -4398,14 +5289,23 @@
   }
 
   // Based on "the height occupied by the counterpart side's blocks belonging
-  // to this stage (level)" received from the parent (a value from a pristine
-  // state with no spacer ever inserted yet), insert spacers on this side.
+  // to this stage (level)" received from the parent (measured before any
+  // spacer of this stage is in place), insert spacers on this side.
   // Processed independently per flow -- mixing correspondence tables from
   // different flows together would collide indices (each flow renumbers from
   // 0).
   function applyLevelAlign(level, counterpartByFlow, counterpartFramesByFlow){
     var mineByFlow = measureLevelBlocks(level);
-    var flows = {}, f;
+    var flows = {}, blocks = {}, runs = {}, f;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-sync-depth="' + level + '"]'), function(e){
+      var name = e.getAttribute('data-sync-flow') + ':' + e.getAttribute('data-sync-index');
+      blocks[name] = blocks[name] || e;
+    });
+    // What came in place of something stands beside it, not below it: together one block.
+    Array.prototype.forEach.call(document.querySelectorAll('[data-sync-run]'), function(e){
+      var run = e.getAttribute('data-sync-run').split(':');
+      runs[run[0] + ':' + run[3]] = Number(run[4]);
+    });
     for (f in mineByFlow) flows[f] = true;
     for (f in counterpartByFlow) flows[f] = true;
 
@@ -4426,7 +5326,21 @@
 
       var cursor = null; // The element processed up to just before (the real one, or the spacer just inserted)
       for (var idx = 0; idx <= maxIndex; idx++){
-        var el = document.querySelector('[data-sync-flow="' + flow + '"][data-sync-index="' + idx + '"]');
+        var end = runs[flow + ':' + idx];
+        if (end){
+          var short = 0, last = null;
+          for (; idx < end; idx++){
+            short += (counterpart[idx] || 0) - (mine[idx] || 0);
+            last = blocks[flow + ':' + idx] || last;
+          }
+          idx--;
+          if (last){
+            cursor = last;
+            if (short > 1) insertSpacerAfter(last, short, boundary, true);
+          }
+          continue;
+        }
+        var el = blocks[flow + ':' + idx];
         var otherH = counterpart[idx];
         if (el){
           if (otherH !== undefined){
@@ -4435,7 +5349,7 @@
             if (diff > 1) insertSpacerAfter(el, diff, boundary, true);
           }
           cursor = el;
-        } else if (otherH !== undefined){
+        } else if (otherH >= 1){
           // Doesn't exist on my side (a block that exists only on the counterpart's):
           // insert a spacer of the counterpart's height at the same position. Deliberately
           // NOT grown into the preceding row: this stands in for a whole missing block, so
@@ -4477,7 +5391,7 @@
       : 'del[data-diff="del"], [data-diff-block="del"]';
     var drop = clone.querySelectorAll(sel + ', [data-align-spacer]');
     for (var i = 0; i < drop.length; i++) if (drop[i].parentNode) drop[i].parentNode.removeChild(drop[i]);
-    return (clone.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+    return (clone.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 60);
   }
   // The innermost block under the pointer: the most specific thing we can name. Its
   // position is pinned down on the parent's side within the span of its ancestors, so the
@@ -4515,7 +5429,7 @@
     }
     var best = '';
     while (el){
-      var t = (el.textContent || '').replace(/\s+/g, ' ').trim();
+      var t = (el.textContent || '').replace(/\\s+/g, ' ').trim();
       if (t){ best = t; if (t.length >= 8) break; }
       if (el === block) break;
       el = el.parentElement;
@@ -4555,7 +5469,7 @@
     var payload = jumpPayload(block);
     if (!payload) return;
     var sel = window.getSelection && window.getSelection();
-    payload.selText = sel && !sel.isCollapsed ? String(sel).replace(/\s+/g, ' ').trim() : '';
+    payload.selText = sel && !sel.isCollapsed ? String(sel).replace(/\\s+/g, ' ').trim() : '';
     payload.hitText = jumpHitText(e.target, block);
     payload.type = 'jumpctx';
     payload.x = e.clientX;
@@ -4575,7 +5489,7 @@
     setTimeout(function(){
       var sel = window.getSelection && window.getSelection();
       if (!sel || sel.isCollapsed || !sel.rangeCount){ postToParent({ type: 'jumpclose' }); return; }
-      var text = String(sel).replace(/\s+/g, ' ').trim();
+      var text = String(sel).replace(/\\s+/g, ' ').trim();
       if (text.length < 1) return;
       var range = sel.getRangeAt(0);
       // Where the selection starts, before its common ancestor: once a selection crosses a
@@ -4613,8 +5527,7 @@
     }
   }
 
-  // For checking the result after alignment is done. Returns where each
-  // block actually ended up.
+  // Where each block stands. While that holds there is nothing to line up again (tops).
   function collectTops(){
     var out = {}, nodes = document.querySelectorAll('[data-sync-index]');
     for (var i = 0; i < nodes.length; i++){
@@ -4622,13 +5535,7 @@
       // Skip anything that generates no box -- a collapsed tab panel, an accordion body,
       // anything display:none or carrying the hidden attribute. getBoundingClientRect()
       // returns all zeros for those, and a top of 0 is not "at the top of the document",
-      // it is "nowhere". The parent compares the two panes' tops for the same block and
-      // asks the shorter side to make up the difference, so a panel closed on one side and
-      // open on the other produced a correction the size of the whole document. Measured on
-      // tabs-{before,after}.html, whose sources render ~4,200px tall: both panes came out
-      // 63,014px, 93% of the right pane spacer, with two single spacers of 14,483px each --
-      // sitting immediately before div.panel-n and div#aria-panel-1, both display:none.
-      // An element with no box has nothing to align to, so leave it out entirely.
+      // it is "nowhere".
       if (!drawn(el)) continue;
       // Same reason as measureLevelBlocks: an item inside a flex row, a grid or a table
       // row has no independently alignable position.
@@ -4639,45 +5546,215 @@
     return out;
   }
 
-  // Pre-measured values alone can't get the height to line up exactly.
-  // Inserting a spacer can revive top/bottom margin collapsing that had
-  // previously been in effect, stretching things more than the amount
-  // inserted (whether collapsing is in effect depends on the pasted
-  // document's own CSS, and you can't know until you try). Reconcile against
-  // where things actually ended up, and add just the difference to whichever
-  // side is short. The parent runs this over several passes to converge.
+  // ---- Bringing the two sides level ----
+  // Padding by the heights of the blocks does not get there by itself: it keeps margins apart
+  // that used to fall together, a padded box stretches the row it is in, and so on. So after each
+  // level the parent compares where things ended up (levelPoints) and has each side put in what
+  // is missing or take back what is too much (applyCorrections), until the two agree.
   //
-  // This is another spot, separate from placeAlignSpacer, where a spacer gets
-  // inserted; it used to build its own div and call
-  // el.parentNode.insertBefore(sp, el). That bypassed placeAlignSpacer and
-  // brought back exactly the structural problems this function avoids
-  // elsewhere (anonymous cells, anonymous rows, extra grid items, double-
-  // counted gap). Always route through placeAlignSpacer.
-  //
-  // What this path wants to do is "push el down by delta." In an ordinary
-  // vertically-stacked container, inserting right before el pushes it down
-  // exactly that way, and inserting a tr spacer right before a tr pushes it
-  // down the same way inside a row group. But inside a container that lays
-  // children out side by side (tr / grid / row-flex), a single child can't be
-  // pushed down on its own -- the items in the row share a common top edge.
-  // In that case placeAlignSpacer chooses to add height "inside" el instead,
-  // so the result isn't el being pushed down but el itself (i.e. the whole
-  // row) getting taller. That's a safe outcome that doesn't break the
-  // structure, and since the parent runs corrections over several passes,
-  // this either converges or, at worst, never gets stuck in a broken state.
-  // We don't try to be any cleverer than that.
-  function applyCorrections(list){
-    for (var i = 0; i < list.length; i++){
-      var c = list[i];
-      var el = document.querySelector('[data-sync-flow="' + c.flow + '"][data-sync-index="' + c.index + '"]');
-      if (!el || !el.parentNode) continue;
-      // Same reason as collectTops: padding in front of something that isn't rendered
-      // pushes real content down for nothing, and an item of a side-by-side container has
-      // no position of its own to correct.
-      if (!drawn(el)) continue;
-      if (isAlignItemOfRow(el)) continue;
-      placeAlignSpacer(el.parentNode, el, c.delta, el);
+  // Compared are
+  //  - the top of every numbered block, and of a box around some of them that can be seen;
+  //  - the top of what went with the top of what came in its place (data-sync-run);
+  //  - where a loose line or button starts below the block it follows;
+  //  - the foot of a box that can be seen, of the box a flow runs in, and of the page.
+  // Each counts from the top of the box its flow runs in, because padding moves what comes after
+  // it in its own flow and nothing in the flow beside it.
+  var points = {};
+
+  // The next sibling that shows, starting with n itself. What floats, is positioned or is not
+  // drawn takes up no room between two others.
+  function showing(n, way){
+    for (; n; n = n[way]){
+      if (n.nodeType === 3 && /\\S/.test(n.data)) return n;
+      if (n.nodeType !== 1) continue;
+      var s = getComputedStyle(n);
+      if (s.display !== 'contents' && !drawn(n)) continue;
+      if (s.cssFloat === 'none' && !/absolute|fixed/.test(s.position)) return n;
     }
+    return null;
+  }
+  function edged(el){
+    var s = getComputedStyle(el), none = /^(transparent|rgba\\(.*, 0\\))$/;
+    return ['Top', 'Right', 'Bottom', 'Left'].some(function(side){ return parseFloat(s['border' + side + 'Width']) > 0 && !none.test(s['border' + side + 'Color']); })
+      || !none.test(s.backgroundColor) || s.backgroundImage !== 'none' || s.boxShadow !== 'none';
+  }
+  // Where n ends, and the margin it leaves below.
+  function endOf(n){
+    if (n.nodeType === 3){
+      var words = document.createRange();
+      words.selectNodeContents(n);
+      return [words.getBoundingClientRect().bottom, 0];
+    }
+    var most = 0, least = 0;
+    for (var e = n; e && e.nodeType === 1; e = showing(e.lastChild, 'previousSibling')){
+      var s = getComputedStyle(e), m = parseFloat(s.marginBottom) || 0;
+      most = Math.max(most, m);
+      least = Math.min(least, m);
+      // The margin of what it holds falls together with its own only in a plain block.
+      if (!/^(block|list-item)$/.test(s.display) || s.overflowY !== 'visible' || parseFloat(s.paddingBottom) || parseFloat(s.borderBottomWidth)) break;
+    }
+    return [n.getBoundingClientRect().bottom, most + least];
+  }
+  // The foot of what a box holds; null when something else than its content makes it that tall.
+  function footOf(box){
+    var last = showing(box.lastChild, 'previousSibling');
+    if (!last) return null;
+    var s = getComputedStyle(box), end = endOf(last);
+    // An item of a row is as tall as the tallest of them.
+    if (isAlignItemOfRow(box)) return end[0] + end[1];
+    var y = box.getBoundingClientRect().bottom - (parseFloat(s.borderBottomWidth) || 0) - (parseFloat(s.paddingBottom) || 0), rest = y - end[0];
+    var fits = last.nodeType === 3 || inLine(last) ? rest > -2 && rest < 14 : Math.abs(rest) < 2.5 || Math.abs(rest - end[1]) < 2.5;
+    return fits ? y : null;
+  }
+  function levelOf(p){
+    var y = null;
+    if (p.kind === 'foot') y = footOf(p.el);
+    else if (p.kind === 'loose'){
+      var above = showing(p.el.previousSibling, 'previousSibling'), end = above && above.nodeType === 1 ? endOf(above) : null;
+      if (end) y = end[0] + end[1];
+    } else y = p.el.getBoundingClientRect().top;
+    return y === null ? null : y - (p.root === document.body ? -window.scrollY : p.root.getBoundingClientRect().top);
+  }
+  // Every point of one level in the order of the page: [name, flow, where it is, how much padding
+  // of ours lies right above it].
+  function levelPoints(level){
+    var out = [], open = [], roots = {}, heads = new Map(), feet = new Map(), before = new Map(), after = new Map();
+    points = {};
+    var idOf = function(box){ return (box.getAttribute('data-sync-box') || '0:0:0').split(':'); };
+    var add = function(name, id, el, kind){
+      if (Number(id[1]) !== level) return;
+      var flow = id[0];
+      if (!(flow in roots)) roots[flow] = flowContainer(flow);
+      var p = { el: el, kind: kind, root: roots[flow], pads: [] }, y = p.root ? levelOf(p) : null;
+      if (y === null) return;
+      points[name] = p;
+      p.row = [name, flow, y, 0];
+      (kind === 'foot' ? feet : heads).set(el, p);
+      out.push(p.row);
+    };
+    // The loose lines and buttons of a box, named after the block they follow. What only one side
+    // has is not compared.
+    var loosen = function(box){
+      var id = idOf(box), last = 'top', first = null, both = false, held = [], names = {};
+      var flush = function(){
+        if (!first) return;
+        if (!both){ first = null; return; }
+        both = false;
+        var name = 'loose ' + id[2] + ' ' + last;
+        while (names[name]) name += '+';
+        names[name] = true;
+        held.push([name, id, first, 'loose']);
+        first = null;
+      };
+      for (var n = showing(box.firstChild, 'nextSibling'); n; n = showing(n.nextSibling, 'nextSibling')){
+        var ours = n.nodeType === 1 && n.hasAttribute(ALIGN_ATTR);
+        if (!ours && !(n.nodeType === 1 && (n.hasAttribute('data-sync-index') || n.hasAttribute('data-sync-box')))){
+          first = first || n;
+          if (n.nodeType === 3 || !n.matches('ins[data-diff],del[data-diff],[data-diff-block],[data-diff-moved]')) both = true;
+          continue;
+        }
+        flush();
+        if (ours) continue;
+        before.set(n, held);
+        held = [];
+        if (n.hasAttribute('data-sync-run')) last = n.getAttribute('data-sync-run');
+        else if (!n.hasAttribute('data-diff-block') && !n.hasAttribute('data-diff-moved')) last = n.getAttribute('data-sync-box') || n.getAttribute('data-sync-flow') + ':' + n.getAttribute('data-sync-index');
+      }
+      flush();
+      after.set(box, held);
+    };
+    var put = function(list){ (list || []).forEach(function(a){ add.apply(null, a); }); };
+    var enter = function(box, foot){
+      if (box.hasAttribute('data-sync-loose')) loosen(box); else if (!foot) return;
+      open.push([box, foot]);
+    };
+    var leave = function(el){
+      while (open.length && !(el && open[open.length - 1][0].contains(el))){
+        var box = open.pop();
+        put(after.get(box[0]));
+        if (box[1]) add('foot ' + idOf(box[0])[2], idOf(box[0]), box[0], 'foot');
+      }
+    };
+    enter(document.body, true);
+    Array.prototype.forEach.call(document.body.querySelectorAll('[data-sync-index],[data-sync-box]'), function(el){
+      leave(el);
+      put(before.get(el));
+      if (!drawn(el)) return;
+      var run = el.getAttribute('data-sync-run'), box = el.hasAttribute('data-sync-box'), root = box && el.hasAttribute('data-sync-flow-root'), seen = box && edged(el);
+      var id = box ? idOf(el) : [el.getAttribute('data-sync-flow'), el.getAttribute('data-sync-depth'), el.getAttribute('data-sync-index')];
+      // An item of a row has no place of its own, and what stands in a line goes where the line goes.
+      var above = inLine(el) ? showing(el.previousSibling, 'previousSibling') : null;
+      if (!isAlignItemOfRow(el) && !(above && (above.nodeType === 3 || inLine(above)))){
+        if (run) add('run ' + run, run.split(':'), el, 'top');
+        else if (!box) add(id[0] + ':' + id[2], id, el, 'top');
+        else if (!root && (seen || el.hasAttribute('data-sync-loose'))) add('box ' + id[2], id, el, 'top');
+      }
+      if (box) enter(el, root || seen);
+    });
+    leave(null);
+    // What stands right below some padding: the next thing that shows, or the foot of the box.
+    var below = function(pad){
+      for (var at = pad;;){
+        var next = showing(at.nextSibling, 'nextSibling');
+        if (!next){
+          at = at.parentElement;
+          if (feet.has(at)) return feet.get(at);
+          if (!at || at === document.body || at.hasAttribute('data-sync-flow-root') || edged(at)) return null;
+          continue;
+        }
+        while (next && !(next.nodeType === 1 && next.hasAttribute(ALIGN_ATTR))){
+          if (heads.has(next)) return heads.get(next);
+          if (next.nodeType !== 1 || !next.hasAttribute('data-sync-box')) return null;
+          next = showing(next.firstChild, 'nextSibling');
+        }
+        if (!next) return null;
+        at = next;
+      }
+    };
+    Array.prototype.forEach.call(document.querySelectorAll('[' + ALIGN_ATTR + '],[' + ALIGN_PAD_ATTR + ']'), function(pad){
+      if (!(pad.alignSize > 0)) return; // the empty rows of a table are not ours to change here
+      var p = below(pad);
+      if (p){ p.pads.unshift(pad); p.row[3] += pad.alignSize; }
+    });
+    return out;
+  }
+
+  // list: [name of the point, how far down it has to go (or up)]
+  function applyCorrections(list){
+    list.forEach(function(c){ if (points[c[0]]) movePoint(points[c[0]], c[1]); });
+  }
+  function movePoint(p, by){
+    for (var i = 0; by < 0 && i < p.pads.length; i++){
+      var take = Math.min(-by, p.pads[i].alignSize);
+      resizePad(p.pads[i], -take);
+      by += take;
+    }
+    if (by <= 0) return;
+    var foot = p.kind === 'foot', into = foot ? p.el : p.el.parentNode;
+    var own = p.pads.filter(function(pad){ return pad.parentNode === into; })[0];
+    if (own){ resizePad(own, by); return; }
+    // A float right before it is on the same line and goes along.
+    var next = foot ? null : p.el;
+    for (var n = foot ? null : p.el.previousElementSibling; n && getComputedStyle(n).cssFloat !== 'none'; n = n.previousElementSibling) next = n;
+    var was = levelOf(p), pad = placeAlignSpacer(into, next, by, foot ? into.lastElementChild : p.el, true), now = levelOf(p);
+    if (!pad || !pad.alignSize || was === null || now === null || now - was - by < .05) return;
+    pad.alignApart = now - was - by; // the margins above and below no longer fall together
+    resizePad(pad, 0);
+  }
+  // Below zero the pad pulls what follows up over the margins it keeps apart. It is a flow-root,
+  // so they stay apart even when it has no height.
+  function resizePad(pad, by){
+    if (!pad.hasAttribute(ALIGN_ATTR)){ growRowBottom(pad, by); return; }
+    pad.alignSize += by;
+    if (pad.alignSize < .5){
+      pad.alignSize = 0;
+      if (pad.parentNode) pad.parentNode.removeChild(pad);
+      return;
+    }
+    var high = pad.alignSize - (pad.alignGap || 0) - (pad.alignApart || 0), rule = parseFloat(pad.style.borderTopWidth) || 0;
+    if (high < rule + 3){ pad.style.borderTop = '0'; rule = 0; }
+    pad.style.height = Math.max(0, high - rule) + 'px';
+    pad.style.marginBottom = Math.min(0, high) + 'px';
   }
 
   // ---- Diff jump (previous / next change) ----
@@ -4756,48 +5833,27 @@
     if (!data || data.__htmlAlign !== true) return;
     putOn();
     quiet(function(){
-    if (data.type === 'remeasure'){
-      // Flush out spacers from before only at the first stage of the cycle (the parent
-      // sends starting from the deepest flow). Flushing on every stage as it progresses
-      // would also wipe out spacers from deeper flows that have already been aligned.
-      //
-      // But that left the later stages measuring a document this cycle had already padded,
-      // and measuring is all differences: a block's height is the next block's top minus
-      // its own, and the last block of the outermost flow runs to
-      // document.scrollHeight. A spacer inserted for a deep flow therefore inflates the
-      // height of whichever shallower block encloses it, the opposite pane pads to match
-      // that inflated figure, and the error multiplies once per level of depth -- inside a
-      // single cycle, so it is stable and repeatable rather than visibly runaway.
-      // Measured on tabs-{before,after}.html, whose source documents render ~4,200px tall:
-      // both panes came out 63,016px, 93% of the right pane being spacer, with single
-      // spacers of 14,483px -- taller than the whole document. edge-cases was inflated
-      // 5.1x by the same mechanism.
-      // applyLevelAlign's contract already says the counterpart figures it works from are
-      // "a value from a pristine state with no spacer ever inserted yet" -- that was true
-      // of the other side's numbers and quietly false of our own. So snapshot every level
-      // while the document is genuinely pristine, and answer the later stages from that.
-      // Keyed on seq so a snapshot can never be served to a different cycle.
-      if (data.first){
-        clearAlignSpacers();
-        pristineBlocks = {};
-        pristineSeq = data.seq;
-        for (var lv = data.level; lv >= 0; lv--) pristineBlocks[lv] = measureLevelBlocks(lv);
-      }
-      var levelBlocks = (pristineSeq === data.seq && pristineBlocks && pristineBlocks[data.level])
-        ? pristineBlocks[data.level] : measureLevelBlocks(data.level);
+    if (data.type === 'rows'){
+      clearAlignSpacers();
+      postToParent({ type: 'rows', seq: data.seq, rows: measureRows() });
+    } else if (data.type === 'remeasure'){
+      // The spacers of the round before are gone by now ('rows' opens every round), and the
+      // tables are levelled first: that changes how tall they are. Every other level is measured
+      // once the deeper ones stand level, so that the boxes around them are as tall as they will be.
+      if (data.first) levelRows(data.rows || {});
       postToParent({ type: 'measured', seq: data.seq, level: data.level,
-        total: pageHeight(), blocks: levelBlocks,
+        total: pageHeight(), blocks: measureLevelBlocks(data.level),
         frames: measureLevelFrames(data.level) });
     } else if (data.type === 'apply'){
       applyLevelAlign(data.level, data.counterpart || {}, data.counterpartFrames || {});
       postToParent({ type: 'aligned', seq: data.seq, level: data.level, total: pageHeight() });
     } else if (data.type === 'positions'){
-      postToParent({ type: 'positions', seq: data.seq, tops: collectTops() });
-      barsSoon();
+      postToParent({ type: 'positions', seq: data.seq, level: data.level, points: levelPoints(data.level) });
+      paint.place();
       seen = tops();
     } else if (data.type === 'correct'){
       applyCorrections(data.list || []);
-      postToParent({ type: 'corrected', seq: data.seq, total: pageHeight() });
+      postToParent({ type: 'corrected', seq: data.seq, level: data.level, total: pageHeight() });
     }
     });
   });
@@ -4839,6 +5895,7 @@
 
   // Where everything stood when the two panes were last lined up; nothing to redo while it holds.
   var seen = null;
+  var paint = (${paintPane})(); // red, green and the rest of the page pale
   function tops(){ var t = collectTops(), k, out = []; for (k in t) out.push(k + '=' + Math.round(t[k])); return out.join(' '); }
 
   function squash(s){ return s.replace(/\\s+/g, ''); }
@@ -4997,7 +6054,7 @@
         stamped.forEach(function(s){ s[1].forEach(function(name){ s[0].removeAttribute(name); }); });
         stamped = [];
       }
-      undot();
+      undot(light);
       for (var i = undo.length - 1; i >= 0; i--) undo[i]();
       undo = [];
       off = true;
@@ -5029,13 +6086,14 @@
     takeOff(false);
     quiet(function(){
       last = { doc: new DOMParser().parseFromString(msg.html, 'text/html'), gone: msg.gone };
-      var css = Array.prototype.filter.call(last.doc.querySelectorAll('head > style'), function(s){ return /\\[data-diff-block/.test(s.textContent); }).pop();
+      var css = last.doc.querySelector('head > style[data-diff-tool="marks"]');
       if (!sheet || !sheet.isConnected){
         sheet = document.createElement('style');
         sheet.setAttribute('data-diff-tool', '');
         document.head.appendChild(sheet);
       }
       if (css && sheet.textContent !== css.textContent) sheet.textContent = css.textContent;
+      sheet.toggleAttribute('data-diff-any', !!css && css.hasAttribute('data-diff-any'));
     });
     putOn();
     postToParent({ type: 'settled' });
@@ -5395,7 +6453,7 @@
   var FORTH = /^(次|進む|next\\b|→|›|»|❯|▶|>)/i, BACK = /^(前|戻る|prev|back\\b|←|‹|«|❮|◀|<)/i;
   var MORE = /続き|もっと|詳し|詳細|すべて|全文|開く|表示|展開|more|show|expand|detail|read|view/i;
   // The class as the document wrote it, without what a script added to show or hide.
-  function kindOf(el){ var was = before.get(el); return (was && 'class' in was ? was.class || '' : el.className.baseVal || el.className || '').trim().split(/\\s+/)[0]; }
+  function kindOf(el){ var was = before.get(el); return (was && 'class' in was ? was.class || '' : el.getAttribute('class') || '').trim().split(/\\s+/)[0]; }
   function matesOf(root){
     return Array.prototype.filter.call(root.parentElement ? root.parentElement.children : [], function(s){
       return !ours(s) && s.localName === root.localName && kindOf(s) === kindOf(root) && s.getAttribute('role') === root.getAttribute('role') && !(last && last.gone && s.matches(last.gone));
@@ -5478,19 +6536,16 @@
     });
   }
   var dots = [];
-  function undot(){
-    ['data-diff-tint', 'data-diff-fit', 'data-diff-ground'].forEach(function(a){
-      Array.prototype.forEach.call(document.querySelectorAll('[' + a + ']'), function(e){ e.removeAttribute(a); });
-    });
-    dots.forEach(function(d){ if (d.parentNode) d.parentNode.removeChild(d); }); dots = []; }
+  function undot(light){
+    paint.off(light);
+    dots.forEach(function(d){ if (d.parentNode) d.parentNode.removeChild(d); });
+    dots = [];
+  }
   function dotDoors(){
     if (!document.body) return;
     quiet(function(){
       undot();
-      tintThrough();
-      dress();
       findDoors();
-      var hue = 'rgb(var(--diff-mark-' + (BEFORE() ? 'del' : 'ins') + '))';
       doors.forEach(function(d){
         var on = d.part && d.part.el;
         if (!on || dots.some(function(x){ return x.parentNode === on || x.previousSibling === on; })) return;
@@ -5498,12 +6553,12 @@
         dot.setAttribute('data-diff-tool', '');
         dot.setAttribute('data-diff-dot', '');
         dot.title = 'この中に変更があります';
-        dot.style.cssText = 'display:inline-block;flex:none;width:7px;height:7px;margin:0 0 0 6px;padding:0;border:0;border-radius:50%;vertical-align:middle;box-shadow:0 0 0 1.5px #fff;background:' + hue;
+        dot.style.cssText = 'display:inline-block;flex:none;width:7px;height:7px;margin:0 0 0 6px;padding:0;border:0;border-radius:50%;vertical-align:middle;background:' + (BEFORE() ? '#c92a48' : '#1a7f37');
         if (d.part.pick) on.parentNode.insertBefore(dot, on.nextSibling); else on.appendChild(dot);
         dots.push(dot);
       });
+      paint.on();
     });
-    barsSoon();
   }
   // Where a closed door comes among the changes in sight: right after what stands before it, and
   // before anything below that. Several at one place keep the order of the page: the sync numbers,
@@ -5584,7 +6639,7 @@
       var root = door.root, marks = root.isConnected ? (root.matches(JUMP_MARK_SEL) ? [root] : []).concat(under(root, JUMP_MARK_SEL)).filter(function(m){
         // The heading of a folded section was in sight all along.
         var head = m.closest('summary');
-        return jumpMarkHasContent(m) && !(m === root && onlyFolded(root)) && !(head && head.parentElement === root);
+        return jumpMarkHasContent(m) && !m.closest('[data-diff-hide]') && !(m === root && onlyFolded(root)) && !(head && head.parentElement === root);
       }) : [];
       var sights = marks.filter(inSight), seen = sights[back ? sights.length - 1 : 0], still = marks.map(veilOf).filter(Boolean)[0];
       if (seen){
@@ -5633,269 +6688,50 @@
     postToParent({ type: 'look', top: box.top, bottom: box.bottom });
   }
 
-  // Rows of a grid are often display:contents: the element draws nothing itself, its cells do.
   function BEFORE(){ return document.documentElement.getAttribute('data-diff-side') === 'before'; }
-  // Is this a dark ground or a pale one? What is painted closest behind counts; null is the bare page.
-  function groundOf(el, known){
-    if (!el || el === document.documentElement) return null;
-    if (known.has(el)) return known.get(el);
-    var cs = getComputedStyle(el), found = null, c = /rgba?\\(([^)]+)\\)/.exec(cs.backgroundColor), all = [];
-    var tone = function(list){
-      var y = 0;
-      list.forEach(function(v){ [0.2126, 0.7152, 0.0722].forEach(function(w, i){ var x = v[i] / 255; y += w * (x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4)); }); });
-      return y / list.length < 0.3 ? 'deep' : 'pale';
-    };
-    c = c ? c[1].split(',').map(parseFloat) : null;
-    if (cs.backgroundImage !== 'none'){
-      cs.backgroundImage.replace(/rgba?\\(([^)]+)\\)/g, function(m, v){ v = v.split(',').map(parseFloat); if (v.length < 4 || v[3] >= 0.5) all.push(v); });
-      // A picture cannot be read from here; the text on it was chosen to stand out against it.
-      if (!all.length && /url\\(/.test(cs.backgroundImage)){ var ink = /rgba?\\(([^)]+)\\)/.exec(cs.color); if (ink) found = tone([ink[1].split(',').map(parseFloat)]) === 'pale' ? 'deep' : 'pale'; }
-    }
-    if (all.length) found = tone(all);
-    else if (!found && c && (c.length < 4 || c[3] >= 0.5)) found = tone([c]);
-    if (!found) found = groundOf(el.parentElement, known);
-    known.set(el, found);
-    return found;
-  }
-  // Fit each mark to what it lies on: see the stylesheet (buildDiffCss).
-  var LINES = 'p,h1,h2,h3,h4,h5,h6,li,dt,dd,ul,ol,dl,blockquote';
-  function dress(){
-    var known = new Map(), base = getComputedStyle(document.documentElement).getPropertyValue('--diff-mark-tone').trim();
-    var fits = [];
-    Array.prototype.forEach.call(document.querySelectorAll('[data-diff-block],[data-diff-attr],[data-diff-value],[data-diff-tint]'), function(el){
-      var on = groundOf(el, known) || base, fit = '';
-      if (el.hasAttribute('data-diff-block') && !el.closest('svg')){
-        var cs = getComputedStyle(el), up = el.parentElement ? getComputedStyle(el.parentElement).display : '';
-        var r = el.getBoundingClientRect(), row = /flex|grid/.test(up);
-        if (/^inline/.test(cs.display) || (row && r.height > 0 && r.height <= 44 && r.width <= 240)) fit = 'small';
-        else if (el.matches(LINES) && !row && /^(block|list-item|flow-root)$/.test(cs.display) && cs.backgroundImage === 'none'
-          && /^(transparent|rgba\\(.*, 0\\))$/.test(cs.backgroundColor) && parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth) === 0){
-          fit = cs.display === 'list-item' && cs.listStyleType !== 'none' && cs.listStylePosition === 'outside' ? 'item' : 'text';
-        }
-      }
-      fits.push([el, on, fit]);
-    });
-    fits.forEach(function(f){
-      if (f[2]) f[0].setAttribute('data-diff-fit', f[2]);
-      var over = f[0].parentElement && f[0].parentElement.closest('[data-diff-ground]');
-      if (f[1] !== (over ? over.getAttribute('data-diff-ground') : base)) f[0].setAttribute('data-diff-ground', f[1]);
-    });
-  }
+  // Rows of a grid are often display:contents: the element draws nothing itself, its cells do.
   function boxOf(el){
     while (el && getComputedStyle(el).display === 'contents') el = el.firstElementChild;
     return el;
   }
-  function tintThrough(){
-    Array.prototype.forEach.call(document.querySelectorAll('[data-diff-block]'), function(el){
-      if (getComputedStyle(el).display !== 'contents') return;
-      (function into(box){
-        Array.prototype.forEach.call(box.children, function(c){ if (getComputedStyle(c).display === 'contents') into(c); else c.setAttribute('data-diff-tint', el.getAttribute('data-diff-block')); });
-      })(el);
-    });
-  }
-  // ---- The bars beside the page ----
-  // Where the changes are, line by line, as [top, bottom] in the document. Side by side they are
-  // drawn by the parent in the gutter between the panes, off the page altogether; the single
-  // column has no gutter, so there they stand along the left edge.
-  function changeBars(){
-    var known = new Map(), out = { ins: [], del: [] };
-    // What a scrolling box holds is only there as far as the box shows it.
-    var frameOf = function(el){
-      if (!el || el === document.body || el === document.documentElement) return null;
-      if (known.has(el)) return known.get(el);
-      var f = frameOf(el.parentElement);
-      var cs = getComputedStyle(el), r = el.getBoundingClientRect(), all = f || [-Infinity, Infinity, -Infinity, Infinity];
-      if (cs.overflowY !== 'visible') f = all = [Math.max(all[0], r.top), Math.min(all[1], r.bottom), all[2], all[3]];
-      // Sideways only what is cut off for good, like the other pages of a carousel: the far end
-      // of a wide table can be scrolled to.
-      if (/hidden|clip/.test(cs.overflowX)) f = [all[0], all[1], Math.max(all[2], r.left), Math.min(all[3], r.right)];
-      known.set(el, f);
-      return f;
-    };
-    Array.prototype.forEach.call(document.querySelectorAll(JUMP_MARK_SEL + ',[data-diff-dot]'), function(mark){
-      if (mark.closest('[data-align-spacer]')) return;
-      // Unlike a jump stop, a bar needs no text: a recoloured dot or a new line break is a change too.
-      var el = boxOf(mark);
-      if (!el || !drawn(el)) return;
-      var kind = BEFORE() || mark.matches('del[data-diff],[data-diff-block="del"]') ? 'del' : 'ins', f = frameOf(el.parentElement);
-      Array.prototype.forEach.call(mark.matches('ins,del') ? el.getClientRects() : [el.getBoundingClientRect()], function(r){
-        var a = f ? Math.max(r.top, f[0]) : r.top, b = f ? Math.min(r.bottom, f[1]) : r.bottom;
-        if (f && (r.right <= f[2] + 1 || r.left >= f[3] - 1)) return;
-        if (r.width > 0 && b - a > 1) out[kind].push([a + window.scrollY, b + window.scrollY]);
-      });
-    });
-    ['ins', 'del'].forEach(function(k){
-      var joined = [];
-      out[k].sort(function(x, y){ return x[0] - y[0]; }).forEach(function(r){
-        var l = joined[joined.length - 1];
-        if (l && r[0] <= l[1] + 6) l[1] = Math.max(l[1], r[1]); else joined.push(r);
-      });
-      out[k] = joined.map(function(r){ return [Math.round(r[0]), Math.max(6, Math.round(r[1] - r[0]))]; });
-    });
-    return out;
-  }
-  var barsDue = 0, barsSent = '', rail = null;
-  function sendBars(){
-    barsDue = 0;
-    if (!document.body) return;
-    var side = document.documentElement.getAttribute('data-diff-side'), bars = changeBars(), now = JSON.stringify(bars);
-    if (now === barsSent && (side || (rail && rail.isConnected))) return;
-    barsSent = now;
-    if (side) { postToParent({ type: 'bars', list: bars[side === 'before' ? 'del' : 'ins'] }); return; }
-    quiet(function(){
-      if (!rail){
-        rail = document.createElement('div');
-        rail.setAttribute('data-diff-tool', '');
-        rail.setAttribute('aria-hidden', 'true');
-      }
-      rail.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;margin:0;padding:0;border:0;z-index:2147483646;pointer-events:none';
-      rail.textContent = '';
-      ['del', 'ins'].forEach(function(k, i){
-        bars[k].forEach(function(r){
-          var b = document.createElement('i');
-          b.style.cssText = 'position:absolute;display:block;width:3px;border-radius:1.5px;left:' + (i * 3) + 'px;top:' + r[0] + 'px;height:' + r[1] + 'px;background:rgb(var(--diff-mark-' + k + '))';
-          rail.appendChild(b);
-        });
-      });
-      if (!rail.isConnected) document.documentElement.appendChild(rail);
-    });
-  }
-  function barsSoon(){ if (!barsDue) barsDue = setTimeout(sendBars, 60); }
-  document.addEventListener('scroll', function(e){ if (e.target !== document) barsSoon(); }, { capture: true, passive: true });
-  window.addEventListener('resize', barsSoon);
-  window.addEventListener('load', function(){
-    barsSoon();
-    if (window.ResizeObserver) new ResizeObserver(barsSoon).observe(document.body);
+  // What the marks look like depends on what the page shows and how wide it is.
+  var wide = window.innerWidth;
+  window.addEventListener('resize', function(){
+    paint.place();
+    if (window.innerWidth !== wide){ wide = window.innerWidth; settleSoon(); }
   });
+  document.addEventListener('scroll', function(e){ if (e.target !== document) paint.place(); }, { capture: true, passive: true });
+  document.addEventListener('load', function(e){ if (e.target.localName === 'img' && !e.target.closest('[data-diff-tool]')) settleSoon(); }, true);
+  if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function(){ settleSoon(); });
+  window.addEventListener('load', function(){ if (window.ResizeObserver) new ResizeObserver(function(){ paint.place(); }).observe(document.body); });
+  if (!LIVE) dotDoors(); // before the first picture of the page is drawn
   if (!LIVE) window.addEventListener('load', function(){ dotDoors(); bringUp(); });
 })();`;
 
 
-    // Take the base ground color and build CSS with the marker colors baked on top of it.
-    // The depth (alpha) is composited from the original values as-is, so a white document
-    // looks the same as before.
+    // What holds from the first moment, before the pane has worked out the rest (see paintPane).
+    // base: resolveDiffBase of the document the marks lie on.
     function buildDiffCss(base){
-      const tone = markToneOf(base.bg), M = MARK_TONES[tone];
-      const INS = flattenOver(...M.ins, M.text, base.bg);
-      const DEL = flattenOver(...M.del, M.text, base.bg);
-      const TEXT = `rgb(${base.text.r},${base.text.g},${base.text.b})`;
-      const vars = (t) => { const m = MARK_TONES[t]; return `--diff-mark-ins:${m.ins}; --diff-mark-del:${m.del}; --diff-mark-small:${m.small}; --diff-mark-attr:${m.attr}; --diff-mark-block:${m.block}; --diff-mark-tone:${t};`; };
-      const each = (f) => f('ins') + f('del');
+      const dark = 0.2126 * base.bg.r + 0.7152 * base.bg.g + 0.0722 * base.bg.b < 128;
+      const DEL = dark ? '#ff6e84' : '#c92a48', INS = dark ? '#4ad26e' : '#1a7f37';
       return `
-/* Two hues throughout: green for what was added, red for what was removed. How much changed is
-   told by depth, and the other way round from what one might expect: a few changed characters
-   are laid on firmly, a whole card or paragraph only as a breath of colour. At one strength for
-   all, the largest change was a slab that drowned the page it sat on. Where to look is told by
-   the bars beside the page (see sendBars), so the page itself can stay quiet.
-   INS/DEL are opaque colors baked on top of the ground color computed by resolveDiffBase().
-   The text color TEXT is also applied only to the marked element itself. It is not forced onto
-   descendants, so a descendant with no color of its own inherits a readable color, while a
-   descendant with its own color (like a syntax-highlighting span) is left untouched. */
-html{ ${vars(tone)} }
-[data-diff-ground="pale"]{ ${vars('pale')} }
-[data-diff-ground="deep"]{ ${vars('deep')} }
-${each((k) => { const C = k === 'ins' ? INS : DEL; return `
-${k}[data-diff="${k}"]{
-  background:${C} !important; color:${TEXT} !important; text-decoration:none; border-radius:3px;
-  -webkit-box-decoration-break:clone; box-decoration-break:clone; box-shadow:0 -1px 0 ${C}, 0 2px 0 ${C};
-}`; })}
-/* A whole element added or removed. The line drawn here: <ins>/<del> above are wrappers
-   this tool created, so they own no styling and can be painted outright. Everything
-   carrying data-diff-block or data-diff-attr is the DOCUMENT's own element -- a card, a
-   chip, a row -- and it is only tinted. That is why the two used to disagree about text
-   colour: the block marks forced ${TEXT} onto the element, so a chip's own blue label went
-   white while an attribute-changed chip beside it kept its blue, for no reason a reader
-   could see. Nothing forces a colour now.
-   Translucent inset shadow rather than background, for the same reason as the attribute
-   mark below: it leaves background-color, background-image and the element's own text
-   colour alone, and paints under the text so legibility is unaffected.
-   data-diff-fit is set in the pane (dress), where the element has a size: "small" for a chip or
-   a button, "text" for lines standing on the bare page, which get a little air on either side
-   ("item": as far as the bullet). :where leaves a radius the page set itself alone. */
-${each((k) => { const wash = `rgba(var(--diff-mark-${k}),var(--diff-mark-block))`; return `
-[data-diff-tint="${k}"], [data-diff-block="${k}"]{ box-shadow: inset 0 0 0 100vmax ${wash} !important; }
-[data-diff-block="${k}"][data-diff-fit="small"]{ box-shadow: inset 0 0 0 100vmax rgba(var(--diff-mark-${k}),var(--diff-mark-small)) !important; }
-[data-diff-block="${k}"][data-diff-fit="text"]{ box-shadow: inset 0 0 0 100vmax ${wash}, 6px 0 0 ${wash}, -6px 0 0 ${wash} !important; }
-[data-diff-block="${k}"][data-diff-fit="item"]{ box-shadow: inset 0 0 0 100vmax ${wash}, 6px 0 0 ${wash}, -1.5em 0 0 ${wash} !important; }
-[data-diff-block="${k}"][data-diff-fit="item"]:dir(rtl){ box-shadow: inset 0 0 0 100vmax ${wash}, -6px 0 0 ${wash}, 1.5em 0 0 ${wash} !important; }`; })}
-:where([data-diff-fit], :is(a,b,strong,em,i,span,mark,small,code,time,abbr,u,s)[data-diff-attr]){ border-radius:3px; }
+ins[data-diff], del[data-diff]{ margin:0; padding:0; border:0; background:none !important; box-shadow:none !important; text-decoration:none !important; }
+del[data-diff], [data-diff-block="del"]{ color:${DEL}; }
+ins[data-diff], [data-diff-block="ins"]{ color:${INS}; }
+svg text[data-diff-block="del"], svg tspan[data-diff-block="del"]{ fill:${DEL}; }
+svg text[data-diff-block="ins"], svg tspan[data-diff-block="ins"]{ fill:${INS}; }
+/* Old and new side by side, in the single column: a little apart, and a number never broken. */
+html:not([data-diff-side]) [data-diff-gap]{ margin-inline-end:.32em; }
+html:not([data-diff-side]) [data-diff-whole=""]{ white-space:nowrap; }
+[data-diff-merged]{ margin:0 .35em; }
+/* A line break has no colour to take. Show the sign for one where it was added or removed. */
+[data-diff-br]::before{ content:"\\21B5"; padding:0 .15em; font-size:.85em; }
 [data-diff-shown]{ display:block !important; visibility:visible !important; opacity:1 !important; max-height:none !important; }
 tr[data-diff-shown]{ display:table-row !important; }
 :is(td,th)[data-diff-shown]{ display:table-cell !important; }
 li[data-diff-shown]{ display:list-item !important; }
-/* background has no effect inside SVG, so this is shown with an outline instead. Overriding
-   fill would break a shape's own color, so an outline does the least damage there -- but
-   <text> is the one case where fill *is* the text color, so a changed label still needs its
-   own fill override below or it gets a box around it and nothing else, staying exactly the
-   color it always was. The outline is a plain solid color with no compositing (dashed used
-   to be the only dashed diff mark anywhere in the tool, and read as a different kind of
-   change from everything else); data-diff-attr is kept solid but lighter than an outright
-   insertion so "attribute only" still reads as its own thing. */
-svg [data-diff-block="ins"]{ outline:2px solid rgb(var(--diff-mark-ins)); outline-offset:1px; }
-svg [data-diff-block="del"]{ outline:2px solid rgb(var(--diff-mark-del)); outline-offset:1px; }
-svg [data-diff-attr]{ outline:2px solid rgba(var(--diff-mark-ins),.55); outline-offset:1px; }
-html[data-diff-side="before"] svg [data-diff-attr]{ outline-color:rgba(var(--diff-mark-del),.6); }
-/* A row is filled cell by cell. Filled as a whole, it paints over the lower half of any cell
-   that reaches into it from the row above, words included. */
-tr[data-diff-block]{ box-shadow:none !important; }
-tr[data-diff-block="ins"] > :is(td,th){ box-shadow: inset 0 0 0 100vmax rgba(var(--diff-mark-ins),var(--diff-mark-block)) !important; }
-tr[data-diff-block="del"] > :is(td,th){ box-shadow: inset 0 0 0 100vmax rgba(var(--diff-mark-del),var(--diff-mark-block)) !important; }
-[data-diff-merged]{ margin:0 .35em; }
-/* A picture, a video, a checkbox paints over any fill, so these carry their mark as a ring. */
-:is(img,video,audio,canvas,iframe,object,embed,input,meter,progress,svg,hr,math)[data-diff-block], picture[data-diff-block] img,
-:is([data-diff-block],ins[data-diff],del[data-diff]) :is(img,video,audio,canvas,iframe,embed){ outline:2px solid rgb(var(--diff-mark-ins)) !important; outline-offset:2px; }
-:is(img,video,audio,canvas,iframe,object,embed,input,meter,progress,svg,hr,math)[data-diff-block="del"], picture[data-diff-block="del"] img,
-:is([data-diff-block="del"],del[data-diff]) :is(img,video,audio,canvas,iframe,embed){ outline-color:rgb(var(--diff-mark-del)) !important; }
-:is(img,video,audio,canvas,iframe,object,embed,input,meter,progress,svg,hr)[data-diff-attr], picture[data-diff-attr] img,
-select[data-diff-value]{ outline:2px solid rgba(var(--diff-mark-ins),.6) !important; outline-offset:1px; }
-html[data-diff-side="before"] :is(img,video,audio,canvas,iframe,object,embed,input,meter,progress,svg,hr)[data-diff-attr],
-html[data-diff-side="before"] picture[data-diff-attr] img,
-html[data-diff-side="before"] select[data-diff-value]{ outline-color:rgba(var(--diff-mark-del),.65) !important; }
-/* See fadesOnMark. */
-[data-diff-ink]{ color:inherit !important; }
-/* An element that stands somewhere else now, besides what changed inside it. */
-[data-diff-moved]{ outline:1.5px dashed rgba(var(--diff-mark-ins),.7) !important; outline-offset:3px; }
-html[data-diff-side="before"] [data-diff-moved]{ outline-color:rgba(var(--diff-mark-del),.75) !important; }
-/* A line break has nothing to fill. Show the sign for one where it was added or removed. */
-[data-diff-br]::before{ content:"\\21B5"; padding:0 .15em; font-size:.85em; }
-svg text[data-diff-block="ins"], svg text[data-diff-block="ins"] tspan, svg tspan[data-diff-block="ins"]{ fill:rgb(var(--diff-mark-ins)) !important; }
-svg text[data-diff-block="del"], svg text[data-diff-block="del"] tspan, svg tspan[data-diff-block="del"]{ fill:rgb(var(--diff-mark-del)) !important; }
-/* No fill override for an attribute-only change: the outline above already marks it, and
-   forcing fill made two documents whose difference IS the fill render the same color --
-   the same mistake the background-color marker made. ins/del above keep their override:
-   a label that is entirely gone, or entirely new, should read as gone or new. */
 td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
-/* An element where only an attribute or tag changed. Same vocabulary as every other mark
-   -- a fill, in the deletion hue on the before side and the addition hue on the after one
-   -- because a second visual language was the problem: a bare ring around an element whose
-   text is identical on both sides reads as "why is this circled?" rather than "this
-   changed". One kind of mark, learnable once.
-   Painted as a translucent INSET SHADOW rather than by setting background. Each of the
-   three ways to fill a box costs something the document may own, and this is the cheapest:
-     - background-color would erase the element's own colour, and the reported change is
-       very often that colour. Measured on bootstrap-style (#sec-alerts, first alert,
-       class "alert alert-warning" -> "alert alert-danger"): the documents render
-       rgb(255,243,205) amber and rgb(248,215,218) red on their own, and painting the
-       background gave both panes the marker's own colour instead.
-     - a background-image layer fixed that and deleted the element's own background-image.
-     - an inset shadow touches neither, and paints under the element's own text so
-       legibility is unaffected. It does replace the element's own box-shadow, which is the
-       one thing given up here.
-   Lighter than the add/remove fills on purpose: this element was edited, not added or
-   removed wholesale, and the document's own colour has to stay readable underneath. */
-[data-diff-attr],[data-diff-value]{ box-shadow: inset 0 0 0 100vmax rgba(var(--diff-mark-ins),var(--diff-mark-attr)) !important; }
-html[data-diff-side="before"] [data-diff-attr],
-html[data-diff-side="before"] [data-diff-value]{ box-shadow: inset 0 0 0 100vmax rgba(var(--diff-mark-del),var(--diff-mark-attr)) !important; }
 #__diff_removed__{ margin-top:2rem; padding:1rem; }
-/* The marker for diff-only display. Blocks and attributes already have their own green/red
-   border, so this is restricted to data-diff-row (elements with a character-level change
-   inside) to avoid overwriting them here. */
-.diff-only [data-diff-row]:not([data-diff-block]):not([data-diff-attr]){ outline:1px dashed rgba(195,154,95,.55); outline-offset:2px; }
-.diff-only tr:not([data-diff-row]):not([data-diff-block]):not([data-diff-attr]),
-.diff-only li:not([data-diff-row]):not([data-diff-block]):not([data-diff-attr]),
-.diff-only p:not([data-diff-row]):not([data-diff-block]):not([data-diff-attr]),
-.diff-only pre:not([data-diff-row]):not([data-diff-block]):not([data-diff-attr]),
-.diff-only blockquote:not([data-diff-row]):not([data-diff-block]):not([data-diff-attr]){ display:none; }
 `;
     }
     /* ===================== end ported rich-html-diff engine ===================== */
@@ -6930,19 +7766,20 @@ html[data-diff-side="before"] [data-diff-value]{ box-shadow: inset 0 0 0 100vmax
                                       // realignMdSplit when mdSplitLeftPane is null).
       let htmlAlignSeq = 0;           // generation number, used to ignore stale replies
       let htmlAlignMeasured = null;   // { left, right }; move to the next stage once both arrive
+      let htmlAlignRows = null;       // { left, right }; the rows of the tables, levelled before anything is measured
       let htmlAlignTotals = null;     // { left, right }; finalize the height once both arrive
       let htmlRealignQueued = false;
       let htmlLastAlignWidth = 0;
       let htmlSyncMaxDepth = 0;       // max depth of "flows" in the current mapping (set in openHtmlView)
       let htmlAlignLevel = 0;         // depth being processed this cycle (order: htmlSyncMaxDepth -> 0)
-      // Reconciliation after each stage's processing finishes. Measured values alone can't get
-      // this fully aligned (inserting padding can break margin collapsing, making the box grow
-      // by more than the padding added), so actual arrived positions are compared and nudged
-      // over a few rounds.
+      // Reconciliation at the end of each stage. Measured values alone can't get this fully
+      // aligned (inserting padding can break margin collapsing, making the box grow by more than
+      // the padding added), so actual arrived positions are compared and nudged over a few rounds
+      // before the next shallower stage begins.
       let htmlAlignPositions = null;  // { left, right }; compute the difference once both arrive
-      let htmlAlignRound = 0;         // number of reconciliation rounds so far
-      const HTML_ALIGN_MAX_ROUNDS = 3;
-      const HTML_ALIGN_TOLERANCE = 2; // don't close a gap this small or smaller (closing it would just make it jitter)
+      let htmlAlignRound = 0;         // number of reconciliation rounds at this stage so far
+      const HTML_ALIGN_MAX_ROUNDS = 5;
+      const HTML_ALIGN_TOLERANCE = 1; // don't close a gap this small or smaller (closing it would just make it jitter)
 
       // Send instructions via postMessage into the sandboxed iframe.
       // targetOrigin is fixed to '*' (the other side is an opaque origin with no
@@ -6967,9 +7804,9 @@ html[data-diff-side="before"] [data-diff-value]{ box-shadow: inset 0 0 0 100vmax
         htmlAlignMeasured = { left: null, right: null };
         htmlAlignTotals = null;
         htmlAlignPositions = null;
-        htmlAlignRound = 0;
-        postToHtmlFrame(htmlDiffFrameLeft, { type: 'remeasure', seq: htmlAlignSeq, level: htmlAlignLevel, first: true });
-        postToHtmlFrame(htmlDiffFrameRight, { type: 'remeasure', seq: htmlAlignSeq, level: htmlAlignLevel, first: true });
+        htmlAlignRows = { left: null, right: null };
+        postToHtmlFrame(htmlDiffFrameLeft, { type: 'rows', seq: htmlAlignSeq });
+        postToHtmlFrame(htmlDiffFrameRight, { type: 'rows', seq: htmlAlignSeq });
       }
 
       // Remeasure just one stage's worth (the current htmlAlignLevel). A deep flow's container
@@ -6978,7 +7815,7 @@ html[data-diff-side="before"] [data-diff-value]{ box-shadow: inset 0 0 0 100vmax
       // laid out side by side is itself a unit of its parent flow and also holds other flows
       // inside it, so processing in the reverse order would let the contents grow after the
       // container's height is measured, throwing off the amount compensated for -- this is why
-      // the deepest flow is processed first). Padding is not cleared here (data.first is not set).
+      // the deepest flow is processed first).
       function requestHtmlRealignLevel() {
         htmlAlignMeasured = { left: null, right: null };
         htmlAlignTotals = null;
@@ -7019,6 +7856,7 @@ html[data-diff-side="before"] [data-diff-value]{ box-shadow: inset 0 0 0 100vmax
         htmlSplitActive = false;
         htmlAlignSeq += 1; // invalidate every reply from the cycle in progress
         htmlAlignMeasured = null;
+        htmlAlignRows = null;
         htmlAlignTotals = null;
         htmlAlignLevel = 0;
         htmlRealignQueued = false;
@@ -7026,7 +7864,6 @@ html[data-diff-side="before"] [data-diff-value]{ box-shadow: inset 0 0 0 100vmax
         htmlDiffFrameLeft.style.height = '';
         htmlDiffFrameRight.style.height = '';
         htmlSplitDivider.style.height = '';
-        htmlSplitDivider.replaceChildren();
         // No frame to actually message (srcdoc is being torn down right after this), but
         // clear the local bookkeeping so a leftover safety timer from an abandoned cycle
         // can't fire later and reference a pass that no longer means anything.
@@ -7077,10 +7914,6 @@ html[data-diff-side="before"] [data-diff-value]{ box-shadow: inset 0 0 0 100vmax
         if (!data || data.__htmlAlign !== true) return;
         if (!htmlSplitActive) return;
 
-        if (data.type === 'bars') {
-          drawChangeBars(htmlSplitDivider, side === 'left' ? 'before' : 'after', data.list);
-          return;
-        }
         if (data.type === 'look') {
           lookAt(side === 'left' ? htmlDiffFrameLeft : htmlDiffFrameRight, data);
           return;
@@ -7092,13 +7925,17 @@ html[data-diff-side="before"] [data-diff-value]{ box-shadow: inset 0 0 0 100vmax
           return;
         }
         if (data.seq !== htmlAlignSeq) return; // ignore a reply from an earlier generation
-        // Only apply the stage (depth) check to stage-scoped exchanges. The reconciliation
-        // exchange (positions / corrected) doesn't belong to a stage, so rejecting it here
-        // would discard every reply.
-        if ((data.type === 'measured' || data.type === 'aligned')
-          && data.level !== htmlAlignLevel) return;
+        if (data.type !== 'rows' && data.level !== htmlAlignLevel) return; // or from an earlier stage
 
-        if (data.type === 'measured') {
+        if (data.type === 'rows') {
+          if (!htmlAlignRows) return;
+          htmlAlignRows[side] = data.rows || {};
+          const { left, right } = htmlAlignRows;
+          if (!left || !right) return;
+          htmlAlignRows = null;
+          postToHtmlFrame(htmlDiffFrameLeft, { type: 'remeasure', seq: htmlAlignSeq, level: htmlAlignLevel, first: true, rows: right });
+          postToHtmlFrame(htmlDiffFrameRight, { type: 'remeasure', seq: htmlAlignSeq, level: htmlAlignLevel, first: true, rows: left });
+        } else if (data.type === 'measured') {
           if (!htmlAlignMeasured) return;
           htmlAlignMeasured[side] = { total: data.total, blocks: data.blocks || {}, frames: data.frames || {} };
           if (htmlAlignMeasured.left && htmlAlignMeasured.right) {
@@ -7116,69 +7953,62 @@ html[data-diff-side="before"] [data-diff-value]{ box-shadow: inset 0 0 0 100vmax
             postToHtmlFrame(htmlDiffFrameLeft, { type: 'apply', seq: htmlAlignSeq, level: htmlAlignLevel, counterpart: rightBlocks, counterpartFrames: rightFrames });
             postToHtmlFrame(htmlDiffFrameRight, { type: 'apply', seq: htmlAlignSeq, level: htmlAlignLevel, counterpart: leftBlocks, counterpartFrames: leftFrames });
           }
-        } else if (data.type === 'aligned') {
+        } else if (data.type === 'aligned' || data.type === 'corrected') {
           if (!htmlAlignTotals) return;
           htmlAlignTotals[side] = data.total;
-          if (htmlAlignTotals.left != null && htmlAlignTotals.right != null) {
-            if (htmlAlignLevel > 0) {
-              // A shallower flow still remains. The container may have grown by the amount of
-              // padding just inserted at this stage, so start the next shallower stage over
-              // from remeasuring.
-              htmlAlignLevel -= 1;
-              requestHtmlRealignLevel();
-            } else {
-              // Every flow up to the topmost has finished. Move into reconciliation from here.
-              requestHtmlPositions();
-            }
-          }
+          if (htmlAlignTotals.left == null || htmlAlignTotals.right == null) return;
+          htmlAlignRound = data.type === 'aligned' ? 0 : htmlAlignRound + 1;
+          requestHtmlPositions(); // see where everything is now
         } else if (data.type === 'positions') {
           if (!htmlAlignPositions) return;
-          htmlAlignPositions[side] = data.tops || {};
-          if (htmlAlignPositions.left && htmlAlignPositions.right) {
-            const L = htmlAlignPositions.left, R = htmlAlignPositions.right;
-            // Walk only the blocks present on both sides, in order of their left-side position
-            // (= document order).
-            const keys = Object.keys(L).filter(k => R[k] !== undefined)
-              .sort((a, b) => L[a] - L[b]);
-            // Everything after gets shifted down by the padding added earlier. Carry that
-            // accumulated amount forward and subtract it from the "currently observed
-            // difference." Even a miss that crosses a flow boundary gets closed, since the
-            // next round remeasures.
-            let shiftL = 0, shiftR = 0, worst = 0;
-            const fixL = [], fixR = [];
-            for (const k of keys) {
-              const d = (L[k] + shiftL) - (R[k] + shiftR);
-              if (Math.abs(d) > worst) worst = Math.abs(d);
-              if (Math.abs(d) <= HTML_ALIGN_TOLERANCE) continue;
-              const [flow, index] = k.split(':');
-              if (d > 0) { fixR.push({ flow, index, delta: Math.round(d) }); shiftR += d; }
-              else { fixL.push({ flow, index, delta: Math.round(-d) }); shiftL += -d; }
-            }
-            htmlAlignPositions = null;
-            if (worst <= HTML_ALIGN_TOLERANCE || htmlAlignRound >= HTML_ALIGN_MAX_ROUNDS) {
-              finalizeHtmlAlign();
-            } else {
-              htmlAlignRound += 1;
-              htmlAlignTotals = { left: null, right: null };
-              postToHtmlFrame(htmlDiffFrameLeft, { type: 'correct', seq: htmlAlignSeq, list: fixL });
-              postToHtmlFrame(htmlDiffFrameRight, { type: 'correct', seq: htmlAlignSeq, list: fixR });
-            }
-          }
-        } else if (data.type === 'corrected') {
-          if (!htmlAlignTotals) return;
-          htmlAlignTotals[side] = data.total;
-          if (htmlAlignTotals.left != null && htmlAlignTotals.right != null) {
-            requestHtmlPositions(); // remeasure once more after closing the gap
+          htmlAlignPositions[side] = data.points || [];
+          const { left, right } = htmlAlignPositions;
+          if (!left || !right) return;
+          htmlAlignPositions = null;
+          const moves = htmlAlignRound < HTML_ALIGN_MAX_ROUNDS ? htmlMoves(left, right) : null;
+          if (moves) {
+            htmlAlignTotals = { left: null, right: null };
+            postToHtmlFrame(htmlDiffFrameLeft, { type: 'correct', seq: htmlAlignSeq, level: htmlAlignLevel, list: moves.left });
+            postToHtmlFrame(htmlDiffFrameRight, { type: 'correct', seq: htmlAlignSeq, level: htmlAlignLevel, list: moves.right });
+          } else if (htmlAlignLevel > 0) {
+            // A shallower flow still remains. The container may have grown by the amount of
+            // padding just inserted at this stage, so start the next shallower stage over
+            // from remeasuring.
+            htmlAlignLevel -= 1;
+            requestHtmlRealignLevel();
+          } else {
+            finalizeHtmlAlign();
           }
         }
       });
+
+      // How far each point (levelPoints) of the stage has to go on either side to be level with
+      // the same point on the other. What is put above a point takes along everything after it in
+      // its flow, so that is carried forward. And no gap is wider than it has to be: where both
+      // sides have padding above the same point, both give it up.
+      function htmlMoves(left, right) {
+        const there = new Map(right.map(p => [p[0], p])), carried = new Map(), moves = { left: [], right: [] };
+        for (const [name, flow, y, spare] of left) {
+          const other = there.get(name);
+          if (!other) continue;
+          if (!carried.has(flow)) carried.set(flow, [0, 0]);
+          const by = carried.get(flow), l = y + by[0], r = other[2] + by[1];
+          if (Math.abs(l - r) <= HTML_ALIGN_TOLERANCE && Math.min(spare, other[3]) <= HTML_ALIGN_TOLERANCE) continue;
+          const to = Math.max(l - spare, r - other[3]);
+          if (to !== l) moves.left.push([name, to - l]);
+          if (to !== r) moves.right.push([name, to - r]);
+          by[0] += to - l;
+          by[1] += to - r;
+        }
+        return moves.left.length || moves.right.length ? moves : null;
+      }
 
       // Start one round trip of reconciliation.
       function requestHtmlPositions() {
         if (!htmlSplitActive) return;
         htmlAlignPositions = { left: null, right: null };
-        postToHtmlFrame(htmlDiffFrameLeft, { type: 'positions', seq: htmlAlignSeq });
-        postToHtmlFrame(htmlDiffFrameRight, { type: 'positions', seq: htmlAlignSeq });
+        postToHtmlFrame(htmlDiffFrameLeft, { type: 'positions', seq: htmlAlignSeq, level: htmlAlignLevel });
+        postToHtmlFrame(htmlDiffFrameRight, { type: 'positions', seq: htmlAlignSeq, level: htmlAlignLevel });
       }
 
       // Don't let the iframes themselves scroll, and keep a single scrollbar on the
@@ -7464,16 +8294,45 @@ html[data-diff-side="before"] [data-diff-value]{ box-shadow: inset 0 0 0 100vmax
         try { const cs = win.getComputedStyle(el); return cs.cssFloat !== 'none' || /^(absolute|fixed)$/.test(cs.position); } catch (e) { return false; }
       }
       function collectHtmlSyncKids(kids, flow, depth, state) {
+        // What went and what came at the same place start side by side; from here on the two
+        // sides differ until the next block they share. data-sync-run says which blocks.
+        const at = () => state.flowCounters.get(flow) || 0;
+        let run = null;
+        const close = () => {
+          if (run && run.del && run.ins) {
+            const id = [flow, depth, state.nextBoxId++, run.from, at()].join(':');
+            run.del.dataset.syncRun = run.ins.dataset.syncRun = id;
+          }
+          run = null;
+        };
         kids.forEach(c => {
-          if (!isHtmlOutOfLine(c)) { collectHtmlSyncUnits(c, flow, depth, state); return; }
-          const childFlow = String(state.nextFlowId++);
-          c.dataset.syncFlowRoot = childFlow;
-          collectHtmlSyncUnits(c, childFlow, depth + 1, state);
+          if (isHtmlOutOfLine(c)) { collectHtmlSyncBeside(c, depth, state); return; }
+          const kind = c.getAttribute('data-diff-block') || (c.hasAttribute('data-diff-moved') ? 'ins' : '');
+          if (!kind) close();
+          else { run = run || { from: at() }; run[kind] = run[kind] || c; }
+          collectHtmlSyncUnits(c, flow, depth, state);
         });
+        close();
       }
-      const LOOSE_TEXT_TAGS = new Set(['BODY', 'DIV', 'MAIN', 'SECTION', 'ARTICLE', 'HEADER', 'FOOTER', 'ASIDE', 'NAV', 'FORM', 'FIELDSET', 'CENTER', 'DIALOG', 'DETAILS', 'LI', 'DD', 'BLOCKQUOTE']);
+      // One of several things side by side: a flow of its own, one level deeper.
+      function collectHtmlSyncBeside(el, depth, state) {
+        const flow = String(state.nextFlowId++);
+        // A marker letting the aligning side find "the end (bottom) of this flow".
+        el.dataset.syncFlowRoot = flow;
+        collectHtmlSyncUnits(el, flow, depth + 1, state);
+      }
+      // The cells of a table that lays out the page instead of listing data: old pages and mails
+      // put headings, lists and further tables in them.
+      function htmlLayoutCells(table) {
+        if (!table.querySelector('table,h1,h2,h3,h4,h5,h6')) return [];
+        const cells = Array.from(table.querySelectorAll('td,th')).filter(c => c.closest('table') === table);
+        return cells.some(c => c.localName === 'th') ? [] : cells;
+      }
+      const LOOSE_TEXT_TAGS = new Set(['BODY', 'DIV', 'MAIN', 'SECTION', 'ARTICLE', 'HEADER', 'FOOTER', 'ASIDE', 'NAV', 'FORM', 'FIELDSET', 'CENTER', 'DIALOG', 'DETAILS', 'LI', 'DD', 'BLOCKQUOTE', 'TD']);
       function collectHtmlSyncUnits(el, flow, depth, state) {
         if (depth > state.maxDepth) state.maxDepth = depth;
+        // A drawing or a formula is one thing: padding put inside it is not drawn.
+        if (/^(svg|math)$/.test(el.localName)) { markHtmlSyncUnit(el, flow, depth, state); return; }
         const kids = [];
         for (let c = el.firstElementChild; c; c = c.nextElementSibling) {
           if (c.tagName === 'SCRIPT' || c.tagName === 'STYLE') continue;
@@ -7486,53 +8345,63 @@ html[data-diff-side="before"] [data-diff-value]{ box-shadow: inset 0 0 0 100vmax
         // (dedicated to this section, see the comment above).
         const hasOwnText = kids.length > 0 && norm(htmlSyncOwnText(el)) !== '';
         // A page or a section with a loose button or line of text between its blocks is still a
-        // stack of blocks. Only the blocks are numbered: what stands between two of them counts
-        // towards the height of the one above.
+        // stack of blocks. Only the blocks are numbered; what stands loose between two of them is
+        // found again by the block it follows (levelPoints).
         const blocks = hasOwnText && LOOSE_TEXT_TAGS.has(el.tagName) && !isHtmlColumns(el) && isVerticalHtmlContainer(el) ? kids.filter(htmlSyncIsBlockish) : [];
+        // A box around blocks of this flow. One that holds nothing but what is placed by hand or
+        // floats -- a slide -- is as tall as it says, whatever is in it: a block itself.
+        const goInto = (kids) => {
+          if (el.tagName === 'BODY') { /* the flow itself */ }
+          else if (kids.every(isHtmlOutOfLine)) markHtmlSyncUnit(el, flow, depth, state);
+          else el.dataset.syncBox = flow + ':' + depth + ':' + state.nextBoxId++;
+          collectHtmlSyncKids(kids, flow, depth, state);
+        };
         if (blocks.length) {
           el.dataset.syncLoose = ''; // its own text still answers a jump to the source
-          collectHtmlSyncKids(blocks, flow, depth, state);
+          goInto(blocks);
         } else if (kids.length === 0 || hasOwnText) {
           markHtmlSyncUnit(el, flow, depth, state);
         } else if (isHtmlColumns(el)) {
           markHtmlSyncUnit(el, flow, depth, state);
         } else if (isHtmlTableRoot(el)) {
-          // A table used to be descended into like any other vertical container --
-          // isVerticalHtmlContainer treats table/thead/tbody/tfoot/caption/cells as
-          // "just stacks rows vertically" -- so each <tr> became a numbered unit in the
-          // surrounding flow. Measured on diff-testcases/all-cases-before.html /
-          // all-cases-after.html, section "表：行の増減": a row deleted only on the left
-          // (index 40) grows a spacer after itself correctly, but a row inserted only on
-          // the right (index 43) needs its spacer BEFORE it -- and climbLastChildChain,
-          // walking the last-child chain to find where to plant that spacer, climbs
-          // straight out of the table and plants it after the table instead of before the
-          // new row inside it. The two tables ended up 206px (left) vs 279px (right) tall,
-          // with the misplaced spacer sitting outside the table it "belongs" to, and the
-          // correction pass patching the leftover gap back inside the table afterward. So
-          // a table is now one block: never descended into, and no element inside it is
-          // ever numbered, so no spacer can land inside one either. The table's own top
-          // edge still lines up with its counterpart (it's a single unit of the
-          // surrounding flow, same as a paragraph); the height difference is absorbed by
-          // a spacer placed after the table, outside it, where nothing shows. Trade-off:
-          // in a long table with an early insertion or deletion, later rows no longer
-          // line up row-for-row between the panes -- accepted, since the point is to stop
-          // rows being padded or table heights being fudged to force a match.
+          // A table is one block of the flow around it. Numbering its rows into that flow put the
+          // padding for a missing last row behind the table and patched the difference up inside
+          // it. Its rows are numbered on their own and levelled first (levelRows).
           markHtmlSyncUnit(el, flow, depth, state);
+          if (el.tagName === 'TABLE') { numberTableRows(el); htmlLayoutCells(el).forEach(c => collectHtmlSyncBeside(c, depth, state)); }
         } else if (isVerticalHtmlContainer(el)) {
-          collectHtmlSyncKids(kids, flow, depth, state);
+          goInto(kids);
         } else if (isHtmlSplitContainer(el)) {
           markHtmlSyncUnit(el, flow, depth, state); // the container itself is one block of the parent flow
-          kids.forEach(c => {
-            const childFlow = String(state.nextFlowId++);
-            // A marker letting the aligning side find "the end (bottom) of this flow".
-            c.dataset.syncFlowRoot = childFlow;
-            collectHtmlSyncUnits(c, childFlow, depth + 1, state);
-          });
+          kids.forEach(c => collectHtmlSyncBeside(c, depth, state));
         } else {
           // inline, inline-block, none, etc. -- can't be broken apart vertically or
           // horizontally. Treat it as one block, as before.
           markHtmlSyncUnit(el, flow, depth, state);
         }
+      }
+
+      // Which row of the one table stands beside which row of the other. Rows removed and rows
+      // added at the same place stand beside each other as well.
+      function numberTableRows(table) {
+        const walker = table.ownerDocument.createTreeWalker(table, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_COMMENT);
+        let next = 0, run = null;
+        const close = () => { if (run) next += Math.max(run.was, run.now); run = null; };
+        while (walker.nextNode()) {
+          const n = walker.currentNode, slot = n.nodeType === 8;
+          if (slot ? n.data.indexOf(RUN_MARK + MOVE_MARK) !== 0 : n.localName !== 'tr') continue;
+          if (n.parentElement.closest('table') !== table) continue;
+          // Where a row that moved stood before (returnMoved).
+          const row = slot ? table.ownerDocument.querySelector('[data-diff-moved="' + n.data.slice((RUN_MARK + MOVE_MARK).length) + '"]') : n;
+          if (!row || row.localName !== 'tr') continue;
+          const mark = n.parentElement === table || slot ? row : row.closest('[data-diff-block],[data-diff-moved],table');
+          const kind = mark === table ? null : mark.getAttribute('data-diff-block');
+          const side = slot || kind === 'del' ? 'was' : kind === 'ins' || mark.hasAttribute('data-diff-moved') ? 'now' : '';
+          if (!side) { close(); row.setAttribute('data-sync-row', next++); continue; }
+          if (!run || run.parent !== n.parentNode) { close(); run = { parent: n.parentNode, was: 0, now: 0 }; }
+          row.setAttribute(slot ? 'data-sync-row-was' : 'data-sync-row', next + run[side]++);
+        }
+        close();
       }
 
       function markHtmlSyncUnit(el, flow, depth, state) {
@@ -7555,9 +8424,44 @@ html[data-diff-side="before"] [data-diff-value]{ box-shadow: inset 0 0 0 100vmax
       // many rounds of measure-and-apply it needs, since it must "process deeper flows
       // first").
       function markHtmlSyncIndex(body) {
-        const state = { flowCounters: new Map(), nextFlowId: 1, maxDepth: 0 }; // 0 is reserved for the top-level (body) flow
+        const state = { flowCounters: new Map(), nextFlowId: 1, nextBoxId: 1, maxDepth: 0 }; // 0 is reserved for the top-level (body) flow
         collectHtmlSyncUnits(body, '0', 0, state);
         return state.maxDepth;
+      }
+
+      // In the single column the old words stand right before the new ones. A short cell reads
+      // as two values, not as one with a few characters exchanged; and where two marks touch,
+      // they are told apart by a gap. Neither concerns the two panes.
+      function setOldBesideNew(body) {
+        const markOf = (n, kind) => n && n.nodeType === 1 && n.localName === kind && n.hasAttribute('data-diff') && /\S/.test(n.textContent) ? n : null;
+        const SHORT = 12;
+        body.querySelectorAll(':is(td,th) > del[data-diff]').forEach((was) => {
+          const cell = was.parentNode;
+          if (!cell) return; // one of several in a cell already done
+          const kids = Array.from(cell.childNodes).filter((n) => n.nodeType !== 8);
+          if (kids.some((n) => n.nodeType !== 3 && (n.firstElementChild || !(markOf(n, 'del') || markOf(n, 'ins'))))) return;
+          const now = kids.find((n) => markOf(n, 'ins'));
+          const says = (other) => kids.filter((n) => n.nodeType === 3 || n.localName !== other).map((n) => n.textContent).join('').trim();
+          const x = says('ins'), y = says('del');
+          if (!now || !x || !y || Math.max(x.length, y.length) > SHORT) return;
+          was.textContent = x; now.textContent = y;
+          [was, now].forEach((m) => { m.removeAttribute('data-diff-br'); m.setAttribute('data-diff-whole', ''); });
+          kids.forEach((n) => { if (n !== was && n !== now) n.remove(); });
+          cell.insertBefore(was, now);
+        });
+        body.querySelectorAll('del[data-diff],ins[data-diff]').forEach((m) => {
+          if (/\d/.test(m.textContent) && m.textContent.length < 20 && !m.closest('pre')) m.setAttribute('data-diff-whole', '');
+        });
+        const texts = [], walker = body.ownerDocument.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) if (/\S/.test(walker.currentNode.data)) texts.push(walker.currentNode);
+        const mark = (t) => t.parentElement.closest('ins[data-diff],del[data-diff]');
+        const line = (e) => e.closest('p,li,td,th,dd,dt,div,h1,h2,h3,h4,h5,h6,summary,label,pre');
+        for (let i = 0; i + 1 < texts.length; i++) {
+          const a = mark(texts[i]), b = mark(texts[i + 1]);
+          if (!a || !b || a === b || /\s$/.test(texts[i].data) || /^\s/.test(texts[i + 1].data) || line(a) !== line(b)) continue;
+          if (a.nextSibling && a.nextSibling.nodeType === 3 && a.nextSibling.data) continue;
+          if (a.localName !== b.localName || (/\d$/.test(texts[i].data) && /^\d/.test(texts[i + 1].data))) a.setAttribute('data-diff-gap', '');
+        }
       }
 
       function buildHtmlDiffOutput(oldDoc, newDoc) {
@@ -7648,16 +8552,17 @@ html[data-diff-side="before"] [data-diff-value]{ box-shadow: inset 0 0 0 100vmax
           }
         });
 
-        // The marker color is baked into an opaque color against the document's
-        // background color (see the comment on the DIFF_CSS definition). The staging
-        // iframe (sandbox="allow-same-origin") is still alive at this point, so
-        // getComputedStyle is usable.
-        // The before pane is painted against its own ground: a page that went from light to
-        // dark needs its deletions mixed for light.
+        // The colours of the marks go by the ground they lie on, each pane by its own: a page
+        // may have gone from light to dark. The staging iframe (sandbox="allow-same-origin")
+        // is still alive at this point, so getComputedStyle is usable.
         const oldHead = oldDoc.head ? oldDoc.head.innerHTML : '';
         const oldCss = buildDiffCss(resolveDiffBase(oldDoc));
         const styleEl = newDoc.createElement('style');
+        styleEl.setAttribute('data-diff-tool', 'marks');
         styleEl.textContent = buildDiffCss(resolveDiffBase(newDoc));
+        // A side that has no marks of its own steps back all the same when the other one has.
+        const any = !!newDoc.body.querySelector('[data-diff],[data-diff-block],[data-diff-attr],[data-diff-value],[data-diff-moved]');
+        styleEl.toggleAttribute('data-diff-any', any);
         newDoc.head.appendChild(styleEl);
 
         // The pane's own script (ANCHOR_SCRIPT). The display iframe is
@@ -7673,14 +8578,16 @@ html[data-diff-side="before"] [data-diff-value]{ box-shadow: inset 0 0 0 100vmax
         // Marks this script as the tool's own: withoutDocumentScripts keeps it.
         navScript.setAttribute('data-diff-tool', '');
 
-        const html = '<!DOCTYPE html>\n' + newDoc.documentElement.outerHTML;
         const bodyClose = '</' + 'body>';
-        const idx = html.lastIndexOf(bodyClose);
-        let single = idx < 0 ? html + navScript.outerHTML
-          : html.slice(0, idx) + navScript.outerHTML + html.slice(idx);
+        const written = () => {
+          const html = '<!DOCTYPE html>\n' + newDoc.documentElement.outerHTML;
+          const idx = html.lastIndexOf(bodyClose);
+          return idx < 0 ? html + navScript.outerHTML : html.slice(0, idx) + navScript.outerHTML + html.slice(idx);
+        };
+        const merged = written();
 
-        // Both left and right displays are built on top of single (the HTML string as
-        // assembled for the single-column display) as it stands here. The diff engine
+        // Both left and right displays are built on top of the merged document (the HTML
+        // string both sides are in) as it stands here. The diff engine
         // (buildDiff) has already run exactly once, at the top of this function; from
         // here on it's just reparsing the string and thinning out elements, so calling
         // this on every open/close never triggers the heavy measurement work
@@ -7692,9 +8599,10 @@ html[data-diff-side="before"] [data-diff-value]{ box-shadow: inset 0 0 0 100vmax
         // [data-diff-attr] (elements whose attributes alone changed) is in neither
         // selector -- the element itself exists both before and after, so it stays on
         // both sides.
-        let left = stripHtmlSide(single, '[data-diff-block="ins"], ins[data-diff="ins"], [data-diff-pad], [data-diff-merged]', { head: oldHead, css: oldCss });
-        let right = stripHtmlSide(single, '[data-diff-block="del"], del[data-diff="del"], [data-diff-pad]', null);
-        single = dropSwapMarks(single);
+        let left = stripHtmlSide(merged, '[data-diff-block="ins"], ins[data-diff="ins"], [data-diff-pad], [data-diff-merged]', { head: oldHead, css: oldCss, any });
+        let right = stripHtmlSide(merged, '[data-diff-block="del"], del[data-diff="del"], [data-diff-pad]', null);
+        setOldBesideNew(newDoc.body);
+        let single = dropSwapMarks(written());
 
         // Put the shadowroot* attribute names back (see renameShadowAttrs). Done here, once,
         // so the script-free variants derived later inherit them too.
@@ -7809,7 +8717,7 @@ html[data-diff-side="before"] [data-diff-value]{ box-shadow: inset 0 0 0 100vmax
         const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_COMMENT);
         const starts = [];
         for (let c; (c = walker.nextNode());) if (c.data.indexOf(RUN_MARK) === 0 && c.data.indexOf(MOVE_MARK) < 0) starts.push(c);
-        const SYNC = ['data-sync-index', 'data-sync-flow', 'data-sync-depth', 'data-sync-flow-root', 'data-sync-loose'];
+        const SYNC = ['data-sync-index', 'data-sync-flow', 'data-sync-depth', 'data-sync-flow-root', 'data-sync-loose', 'data-sync-box', 'data-sync-run', 'data-sync-row'];
         starts.forEach(c => {
           if (!doc.contains(c)) return; // inside content that was itself swapped or removed
           const id = c.data.slice(RUN_MARK.length), run = leftRuns[Number(id)];
@@ -7831,7 +8739,8 @@ html[data-diff-side="before"] [data-diff-value]{ box-shadow: inset 0 0 0 100vmax
           const el = doc.querySelector('[data-diff-moved="' + c.data.slice((RUN_MARK + MOVE_MARK).length) + '"]');
           if (!el || el.contains(c)) { c.remove(); return; }
           // Its place in the page differs between the panes, so the two are not lined up.
-          [el].concat(Array.from(el.querySelectorAll('*'))).forEach(n => ['data-sync-index', 'data-sync-flow', 'data-sync-depth', 'data-sync-flow-root'].forEach(a => n.removeAttribute(a)));
+          [el].concat(Array.from(el.querySelectorAll('*'))).forEach(n => ['data-sync-index', 'data-sync-flow', 'data-sync-depth', 'data-sync-flow-root', 'data-sync-box', 'data-sync-run', 'data-sync-row'].forEach(a => n.removeAttribute(a)));
+          if (el.hasAttribute('data-sync-row-was')) el.setAttribute('data-sync-row', el.getAttribute('data-sync-row-was'));
           c.replaceWith(el);
         });
       }
@@ -7881,16 +8790,15 @@ html[data-diff-side="before"] [data-diff-value]{ box-shadow: inset 0 0 0 100vmax
           });
           doc.head.innerHTML = before.head;
           const css = doc.createElement('style');
+          css.setAttribute('data-diff-tool', 'marks');
+          css.toggleAttribute('data-diff-any', before.any);
           css.textContent = before.css;
           doc.head.appendChild(css);
         }
-        // Stamp which pane this is. The two panes are filtered out of one merged document
-        // and share one kind of stylesheet, so without this a marker cannot know which
-        // side it is being painted on. An attribute change has no direction of its own --
-        // the element exists on both sides -- and painting it the addition green in BOTH
-        // panes read as "added" twice over. On the before side it is the OLD value being
-        // shown, so it belongs in the deletion hue. The single-column view gets no stamp
-        // and keeps the neutral green, which is right: there are no sides there.
+        // Stamp which pane this is. The two panes are filtered out of one merged document, and
+        // what differs without having gone or come (an attribute, a chosen option) is on both:
+        // red where the old value stands, green where the new one does. The single column gets
+        // no stamp: old and new stand beside each other there.
         doc.documentElement.setAttribute('data-diff-side', before ? 'before' : 'after');
         return '<!DOCTYPE html>\n' + doc.documentElement.outerHTML;
       }
@@ -9189,7 +10097,9 @@ html[data-diff-side="before"] [data-diff-value]{ box-shadow: inset 0 0 0 100vmax
             got = await htmlJumpCollect(frames);
           }
           const doors = [].concat(...frames.filter((f) => got.has(f)).map((f) => got.get(f).doors.map((d) => ({ y: d.y + offOf(f), door: { frame: f, key: d.key } }))));
-          const all = marks(got, (inside) => !door || !inside).concat(doors);
+          // What the other side has beside a change in there was seen along with it.
+          const seen = door ? marks(got, (inside) => inside) : [];
+          const all = marks(got, (inside) => !door || !inside).filter((s) => !seen.some((o) => Math.abs(o.y - s.y) < 4)).concat(doors);
           if (door) {
             const r = got.get(door.frame);
             stop = from(all, r && r.door !== null ? r.door + offOf(door.frame) : door.y, 0);
