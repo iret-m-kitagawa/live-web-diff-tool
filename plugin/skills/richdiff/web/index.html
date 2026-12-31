@@ -203,23 +203,24 @@
        words that went are red, words that came are green: no fill, no frame, no line through
        them. settleMdLook says which is which -- md-rest is a piece without a change, md-holds
        has one somewhere inside and steps back by its own letters and lines only. */
-    .rich-diff-viewer { --went: #ff6e84; --came: #4ad26e; --md-faint: color-mix(in srgb, var(--color-fg-default) 36%, transparent); --md-faint-line: color-mix(in srgb, var(--color-border-default) 30%, transparent); }
-    [data-theme*="light"] .rich-diff-viewer { --went: #c92a48; --came: #1a7f37; }
-    .rich-diff-viewer .md-rest { opacity: .36; }
+    .rich-diff-viewer { --went: #ff6e84; --came: #4ad26e; --md-rest: 36%; --md-moved: 60%; --md-faint: color-mix(in srgb, var(--color-fg-default) var(--md-rest), transparent); --md-faint-line: color-mix(in srgb, var(--color-border-default) 30%, transparent); }
+    /* (On white the same share is harder to read than on black: it takes more to look as faint.) */
+    [data-theme*="light"] .rich-diff-viewer { --went: #c92a48; --came: #1a7f37; --md-rest: 46%; --md-moved: 70%; }
+    .rich-diff-viewer .md-rest { opacity: var(--md-rest); }
     .rich-diff-viewer .md-rest:is(img, input), .rich-diff-viewer .md-rest :is(img, input) { filter: grayscale(1); }
     .rich-diff-viewer .md-rest:is(a, blockquote, h6), .rich-diff-viewer .md-rest :is(a, blockquote, h6) { color: inherit; } /* paler than the rest already, they would go under */
     .rich-diff-viewer .md-holds { color: var(--md-faint); border-color: var(--md-faint-line); }
     .rich-diff-viewer .md-holds > .md-rest { color: var(--color-fg-default); }
     .rich-diff-viewer table.md-holds :is(tr, td, th) { border-color: var(--md-faint-line); }
     /* Every other row has a ground of its own. It says nothing about a change, so it is as faint on a row with one. */
-    .rich-diff-viewer table.md-holds tr:not(.md-rest):nth-child(2n) { background-color: color-mix(in srgb, var(--color-canvas-subtle) 36%, transparent); }
+    .rich-diff-viewer table.md-holds tr:not(.md-rest):nth-child(2n) { background-color: color-mix(in srgb, var(--color-canvas-subtle) var(--md-rest), transparent); }
     .rich-diff-viewer :is(ins[data-diff], del[data-diff]) { background: none; text-decoration: none; }
     .rich-diff-viewer :is(ins[data-diff], del[data-diff], [data-diff-block], [data-diff-attr]:not(ul, ol, details)) * { color: inherit; }
     .rich-diff-viewer :is(ins[data-diff], [data-diff-block="ins"], [data-diff-attr]:not(ul, ol, details)) { color: var(--came); }
     .rich-diff-viewer :is(del[data-diff], [data-diff-block="del"]), .rich-diff-viewer :is(.md-split-left, [data-diff-block="del"]) [data-diff-attr]:not(ul, ol, details) { color: var(--went); }
     /* What only stands somewhere else now is paler than what was changed about it (settleMoves). */
-    .rich-diff-viewer [data-diff-moved]:is([data-diff], [data-diff-block], [data-diff-attr]) { color: color-mix(in srgb, var(--came) 60%, var(--color-canvas-default)); }
-    .rich-diff-viewer [data-diff-moved]:is([data-diff="del"], [data-diff-block="del"]), .rich-diff-viewer .md-split-left [data-diff-moved][data-diff-attr] { color: color-mix(in srgb, var(--went) 60%, var(--color-canvas-default)); }
+    .rich-diff-viewer [data-diff-moved]:is([data-diff], [data-diff-block], [data-diff-attr]) { color: color-mix(in srgb, var(--came) var(--md-moved), var(--color-canvas-default)); }
+    .rich-diff-viewer [data-diff-moved]:is([data-diff="del"], [data-diff-block="del"]), .rich-diff-viewer .md-split-left [data-diff-moved][data-diff-attr] { color: color-mix(in srgb, var(--went) var(--md-moved), var(--color-canvas-default)); }
     /* What a list or a folded part changed about itself is its numbering, or being open. */
     .rich-diff-viewer :is(ul, ol)[data-diff-attr] > li::marker, .rich-diff-viewer details[data-diff-attr] > summary { color: var(--came); }
     .rich-diff-viewer .md-split-left :is(ul, ol)[data-diff-attr] > li::marker, .rich-diff-viewer .md-split-left details[data-diff-attr] > summary { color: var(--went); }
@@ -609,6 +610,7 @@
        nothing changed steps back, the others read as text. */
     .md-toc-list.told .md-toc-i { color: var(--text-main); }
     .md-toc-list.told .md-toc-i.same .md-toc-t { opacity: .36; }
+    [data-theme*="light"] .md-toc-list.told .md-toc-i.same .md-toc-t { opacity: .46; }
     .md-toc-list.told .md-toc-i.same.current .md-toc-t { opacity: .6; }
     .md-toc-list.told .md-toc-i.same:is(:hover, :focus-visible) .md-toc-t { opacity: 1; }
     /* A section that went, or came, as a whole: in the colours of the page. */
@@ -1688,7 +1690,7 @@
     const NUMBER_HEAD = /[A-Za-z0-9](?:[A-Za-z0-9.,:\/〜~–_-]*)$/, NUMBER_TAIL = /^(?:[.,:\/〜~–-]?\d+)+/;
     // (A word that stands apart from the number has to be known for a unit: of "Node 18 or later" the 18 changes.)
     const UNIT_APART = /^(?:[%％℃°円件名人年月日時分秒回個本台社店枚冊週階号章節項版点位歳度組式箱倍割行列]|時間|[年日週時分秒]間|文字|ページ|[kKMGTP]?i?[Bb](?:ps)?|[kMG]?Hz|k?Wh?|[mµμn]?s|[mck]?m|[mk]?g|[mdk]?[lL]|px|pt|r?em|v[wh]|hr?|am|pm|AM|PM|v?CPUs?|(?:sec|second|min|minute|hour|day|week|month|year|percent|point|time|page|item|user|core)s?|people|JPY|USD|EUR)$/;
-    const NUMBER_UNIT = /^[\p{Script=Han}\p{Script=Katakana}ーA-Za-z%％℃°円]{1,6}$/u, KANA_UNIT = /^ ?(?:[かヶカヵ][月所国年]|つ(?=[のをにが、。])|人日)/;
+    const NUMBER_UNIT = /^[\p{Script=Han}\p{Script=Katakana}ーA-Za-z%％℃°円]{1,6}$/u, KANA_UNIT = /^ ?(?:[かヶカヵ][月所国年]|つ(?=[のをにが、。])|人日|[百千万億兆]+(?:円|人|件|個|台|本|枚|名|回|字|株|ドル)?)/;
     function wholeNumbers(hunks, a, b, O, N){
       // Not over the edge of an element inside the run: the two halves would be told apart again.
       const edges = [O, N].map((R) => { const at = new Set(); R.wraps.forEach((w) => R.span.get(w).forEach((p) => at.add(p))); return at; });
@@ -2347,6 +2349,12 @@
         const x = a[i].atom, y = b[j].atom;
         const ch = attrChanges(x, y), names = ch.visible;
         if (!names.length && nodeSig(x) === nodeSig(y)) continue;
+        if (!names.length && sameDrawing(x, y)){
+          const p = atomCopy.get(x).querySelectorAll('*');
+          y.querySelectorAll('*').forEach((n, k) => link.push([n, p[k]]));
+          link.push([y, atomCopy.get(x)]);
+          continue;
+        }
         if (!names.length) { if (ch.all.length && !OPAQUE_TAGS.has(y.localName) && y.localName !== 'svg') { link.push([y, atomCopy.get(x)]); continue; } names.push('content'); }
         setPairMark(x, y, atomCopy.get(x), names, ch);
         link.push([y, atomCopy.get(x)]);
@@ -2519,6 +2527,12 @@
     function diffOpaque(oldEl, newEl, tally){
       const inner = (el) => { const s = nodeSig(el); return s.slice(s.indexOf('>')); };
       if (inner(oldEl) === inner(newEl)) return;
+      if (sameDrawing(oldEl, newEl)){
+        const was = newEl.ownerDocument.importNode(oldEl, true), y = newEl.querySelectorAll('*');
+        const pairs = Array.from(was.querySelectorAll('*')).map((o, i) => [y[i], o]);
+        stashRun(oldEl, newEl, was, pairs);
+        return;
+      }
       if (newEl.localName === 'iframe'){ // fallback text: raw, and never drawn
         newEl.setAttribute('data-diff-old-value', oldEl.textContent);
         return;
@@ -2544,7 +2558,7 @@
     const DIFF_OWN_ATTRS = new Set([
       'data-diff', 'data-diff-block', 'data-diff-row', 'data-diff-attr', 'data-diff-pad',
       'data-diff-old-id', 'data-diff-attr-old', 'data-diff-old-tag', 'data-diff-wrap', 'data-diff-br',
-      'data-diff-value', 'data-diff-old-value', 'data-diff-moved', 'data-diff-merged', 'data-diff-geo',
+      'data-diff-value', 'data-diff-old-value', 'data-diff-moved', 'data-diff-merged', 'data-diff-geo', 'data-diff-again',
       'data-diff-gap', 'data-diff-whole', 'data-diff-paint', 'data-diff-hide', 'data-diff-para', 'data-diff-tuck', 'data-sync-beside'
     ]);
 
@@ -2655,6 +2669,168 @@
       return is;
     }
 
+    // ---- What only the style sheet makes look different ----
+    // There text and markup are the same, so comparing the two documents never comes upon it. The rules
+    // that say something else now name the elements, and how these are drawn in either document decides.
+    // It is told of the element a rule speaks of, not of all that inherits from it.
+    let sheets = null; // { hits: per document, Map of an element -> what the rules set on it; told: Map }
+    const DRAWN = new Set(LOOKS.concat(SIZES, 'content')), SHEET_MAX = 2000;
+    // Spacing is seen between things, not on one. Of a box that holds others only the box itself counts.
+    const SPACING = /^(margin|row-gap|column-gap)/, SURFACE = /^(display|visibility|opacity|background|border|outline|box-shadow|filter|clip-path|mask|transform|content|flex-direction|order|float|position|column-count|grid-template)/;
+    function readSheets(oldDoc, newDoc){
+      const docs = [oldDoc, newDoc], text = docs.map((d) => Array.from(d.querySelectorAll('style')).map((x) => x.textContent.trim()).join('\n'));
+      if (text[0] === text[1] || !oldDoc.defaultView || !newDoc.defaultView) return null;
+      const read = docs.map((doc) => {
+        const said = new Map(); // under what condition and of what -> what it says there
+        const take = (rules, where, over) => Array.from(rules).forEach((r) => {
+          if (r.type !== 1){
+            if (r.cssRules && r.type !== 7) take(r.cssRules, where + '\u0001' + (r.conditionText || r.name || ''), over);
+            return;
+          }
+          const sel = !over ? r.selectorText : /&/.test(r.selectorText) ? r.selectorText.replace(/&/g, ':is(' + over + ')') : ':is(' + over + ') ' + r.selectorText;
+          const key = where + '\u0001' + sel, rule = said.get(key) || { sel: sel, sets: new Map(), uses: new Set() };
+          said.set(key, rule);
+          for (const k of Array.from(r.style)) rule.sets.set(k, r.style.getPropertyValue(k) + (r.style.getPropertyPriority(k) ? ' !' : ''));
+          for (const m of r.style.cssText.matchAll(/var\(\s*(--[^\s,)]+)/g)) rule.uses.add(m[1]);
+          if (r.cssRules && r.cssRules.length) take(r.cssRules, where, sel);
+        });
+        Array.from(doc.styleSheets).forEach((sheet) => { try { take(sheet.cssRules, sheet.media.mediaText, ''); } catch (e) { /* from somewhere else: not to be read */ } });
+        return said;
+      });
+      const differs = new Map(), names = new Set(); // a rule -> what it sets otherwise; the variables with another value
+      const add = (key, k) => { if (k.indexOf('--') === 0) names.add(k); else if (differs.has(key)) differs.get(key).add(k); else differs.set(key, new Set([k])); };
+      read.forEach((said, i) => said.forEach((rule, key) => {
+        const other = read[1 - i].get(key);
+        rule.sets.forEach((v, k) => { if (!other || other.sets.get(k) !== v) add(key, k); });
+      }));
+      for (let known = -1; known < names.size;){ // a variable may be made of others
+        known = names.size;
+        read.forEach((said) => said.forEach((rule, key) => {
+          if (Array.from(rule.uses).some((n) => names.has(n))) rule.sets.forEach((v, k) => { if (/^( !)?$|var\(/.test(v)) add(key, k); });
+        }));
+      }
+      const hits = [new Map(), new Map()];
+      const hit = (i, el, key, props, parts) => {
+        if (!hits[i].has(el)) hits[i].set(el, new Map());
+        parts.forEach((part) => props.forEach((k) => { const at = part + '|' + k; hits[i].get(el).set(at, (hits[i].get(el).get(at) || new Set()).add(key)); }));
+      };
+      const drawn = (props) => Array.from(props).flatMap((k) => {
+        const m = /^(padding|border)-(?:inline|block)(?:-(?:start|end))?(-\w+)?$/.exec(k); // said by the direction of the text, drawn by the side
+        return m ? four(m[1] + '-*' + (m[2] || '')) : /^(min-|max-)?(inline|block)-size$/.test(k) ? [k.replace('inline-size', 'width').replace('block-size', 'height')] : [k];
+      }).filter((k) => DRAWN.has(k) && !SPACING.test(k));
+      differs.forEach((set, key) => {
+        const props = drawn(set), sel = (read[1].get(key) || read[0].get(key)).sel;
+        if (!props.length) return;
+        const parts = [''].concat(['before', 'after'].filter((p) => new RegExp('::?' + p + '\\b').test(sel)).map((p) => '::' + p));
+        const plain = sel.replace(/::?(?:before|after|first-line|first-letter)\b|::[\w-]+(?:\([^()]*\))?/g, '').replace(/(^|[,>+~\s])\s*(?=,|$)/g, '$1*');
+        docs.forEach((doc, i) => {
+          let found = [];
+          try { found = doc.body.querySelectorAll(plain); } catch (e) { return; }
+          if (found.length <= SHEET_MAX) found.forEach((el) => hit(i, el, key, props, parts));
+        });
+      });
+      if (names.size) docs.forEach((doc, i) => doc.body.querySelectorAll('[style*="var("]').forEach((el) => {
+        const said = el.getAttribute('style'), used = Array.from(names).filter((n) => said.indexOf(n) >= 0);
+        if (used.length) hit(i, el, used.join(), drawn(Array.from(el.style)), ['']);
+      }));
+      if (!hits[0].size && !hits[1].size) return null;
+      // As they are drawn now: once the two are being compared, what is put in would be counted as well.
+      // (Rules for a certain width go by that of a pane, and not by that of the frames these are read in.)
+      const frames = Array.from(differs.keys()).some((k) => /width|height|orientation/.test(k)) ? docs.map((d) => d.defaultView.frameElement).filter(Boolean) : [];
+      const wide = frames.map((f) => { const was = f.style.width; f.style.width = Math.round(window.innerWidth / (isInlineView ? 1 : 2)) + 'px'; return f.offsetWidth && was; });
+      const seen = hits.map((map) => { const now = new Map(); map.forEach((at, el) => now.set(el, new Map(Array.from(at.keys()).map((k) => [k, drawnAs(el, k)])))); return now; });
+      frames.forEach((f, i) => { f.style.width = wide[i]; });
+      return { hits: hits, seen: seen, told: new Map() };
+    }
+    function drawnAs(el, at){
+      const [part, k] = at.split('|');
+      const cs = el.ownerDocument.defaultView.getComputedStyle(el, part || null);
+      if (/^grid-template/.test(k)) return String(cs.getPropertyValue(k).replace(/\([^()]*\)|\[[^\]]*\]/g, '').split(/\s+/).filter(Boolean).length); // how many, not how wide
+      if (k === 'position' && cs.position === 'relative' && four('*').every((s) => /^(auto|0px)$/.test(cs.getPropertyValue(s)))) return 'static';
+      if (!part && SIZES.includes(k) && el.computedStyleMap) return String(el.computedStyleMap().get(k));
+      return part && /^(none|normal)$/.test(cs.content) ? '' : cs.getPropertyValue(k);
+    }
+    // Two that are one thing: do the rules draw it otherwise?
+    function meetInSheets(oldEl, newEl){
+      const x = sheets.hits[0].get(oldEl), y = sheets.hits[1].get(newEl);
+      if (newEl.localName === 'svg' && newEl.firstElementChild){
+        const p = oldEl.querySelectorAll('*'), q = newEl.querySelectorAll('*');
+        if (p.length === q.length && Array.from(p).every((e, i) => e.localName === q[i].localName)) p.forEach((e, i) => meetInSheets(e, q[i]));
+      }
+      if ((!x && !y) || TABLE_PARTS.has(newEl.tagName)) return;
+      const box = newEl.firstElementChild && newEl.namespaceURI !== SVG_NS && !/^(a|button|li|dt|dd|td|th|p|h[1-6]|label|summary|figcaption|caption|pre)$/.test(newEl.localName);
+      const why = new Set(), known = [sheets.seen[0].get(oldEl), sheets.seen[1].get(newEl)];
+      const same = (at) => (known.every((k) => k && k.has(at)) ? known[0].get(at) === known[1].get(at) : drawnAs(oldEl, at) === drawnAs(newEl, at));
+      const lined = (el, k) => { const m = /^(border-\w+|outline)-color$/.exec(k); return !m || !/^(none|hidden)$/.test(el.ownerDocument.defaultView.getComputedStyle(el).getPropertyValue(m[1] + '-style')); };
+      [x, y].forEach((h) => { if (h) h.forEach((keys, at) => {
+        const [part, k] = at.split('|');
+        if (box && !part && !SURFACE.test(k)) return;
+        if (!same(at) && (part || lined(oldEl, k) || lined(newEl, k))) keys.forEach((key) => why.add(key));
+      }); });
+      if (why.size) sheets.told.set(newEl, why);
+    }
+    // Told as what was given another class is: it keeps the colours it has. A rule that most of the text
+    // goes by is not told, the page would stand there as if there were nothing to look for; and of what
+    // one rule does the first is a place to stop at.
+    function settleSheets(doc, tally){
+      if (!sheets || !sheets.told.size) return;
+      const told = Array.from(sheets.told).filter(([el]) => doc.body.contains(el) && !el.closest('[data-diff-block]') && el.getClientRects), by = new Map();
+      told.forEach(([el, why]) => why.forEach((key) => by.set(key, (by.get(key) || []).concat(el))));
+      const all = norm(doc.body.textContent).length;
+      const wide = new Set(Array.from(by).filter(([, els]) => {
+        const own = els.filter((el) => (!el.firstElementChild || /^(a|li|dt|dd|td|th|p|h[1-6]|pre)$/.test(el.localName)) && !els.some((o) => o !== el && o.contains(el)));
+        return els.length > 2 && own.reduce((n, el) => n + norm(el.textContent).length, 0) > all / 3;
+      }).map(([key]) => key));
+      const twins = new Map(), known = new Set();
+      leftRuns.forEach((run) => run.pairs.forEach(([now, was]) => twins.set(now, was)));
+      told.forEach(([el, why]) => {
+        const key = Array.from(why).filter((k) => !wide.has(k)).sort().join('\u0002');
+        if (!key || el.hasAttribute('data-diff-attr')) return;
+        [el, twins.get(el)].forEach((x) => { if (x) { x.setAttribute('data-diff-attr', 'class'); if (known.has(key)) x.setAttribute('data-diff-again', ''); } });
+        if (!known.has(key)) tally.attrs = (tally.attrs || 0) + 1;
+        known.add(key);
+      });
+    }
+    // What a drawing refers to, a gradient, a pattern, the head of an arrow, is seen where it is used. If it is
+    // another one now, nothing about the shape itself would tell. Gives the names of those that are.
+    let defs = null;
+    const DEFS = 'linearGradient,radialGradient,pattern,marker,symbol,clipPath,mask,filter', refsIn = (t) => Array.from(t.matchAll(/url\(["']?#([^"')]+)|href="#([^"]+)"/g), (m) => m[1] || m[2]);
+    function readDefs(oldDoc, newDoc){
+      const [x, y] = [oldDoc, newDoc].map((doc) => new Map(Array.from(doc.body.querySelectorAll(DEFS), (el) => [el.id, el]).filter(([id]) => id)));
+      if (!x.size || !y.size || y.size > SHEET_MAX) return null;
+      const other = new Set();
+      y.forEach((el, id) => { if (x.has(id) && nodeSig(x.get(id)) !== nodeSig(el)) other.add(id); });
+      for (let known = -1; other.size && known < other.size;){ known = other.size; y.forEach((el, id) => { if (refsIn(el.outerHTML).some((r) => other.has(r))) other.add(id); }); } // one may be made of another
+      return other.size ? other : null;
+    }
+    function settleDefs(doc, tally){
+      if (!defs) return;
+      const twins = new Map(), known = new Set(), win = doc.defaultView;
+      leftRuns.forEach((run) => run.pairs.forEach(([now, was]) => {
+        twins.set(now, was);
+        const p = now.querySelectorAll('svg *'), q = was.querySelectorAll('svg *');
+        if (p.length === q.length) p.forEach((e, i) => twins.set(e, q[i]));
+      }));
+      const all = doc.body.querySelectorAll('svg *');
+      if (all.length <= 4 * SHEET_MAX) all.forEach((el) => {
+        if (el.closest(DEFS) || el.closest('[data-diff-block],[data-diff-attr]')) return;
+        const cs = win.getComputedStyle(el), href = el.localName === 'use' ? (el.getAttribute('href') || el.getAttribute('xlink:href') || '').slice(1) : '';
+        const name = defs.has(href) ? 'href' : ['fill', 'stroke', 'marker-start', 'marker-mid', 'marker-end', 'clip-path', 'mask', 'filter'].find((k) => refsIn(cs.getPropertyValue(k) || '').some((r) => defs.has(r)) && (k !== 'fill' || el.localName !== 'g'));
+        if (!name || (el.localName === 'g' && /^(stroke|marker)/.test(name))) return;
+        const key = name + (href || cs.getPropertyValue(name));
+        [el, twins.get(el)].forEach((e) => { if (e) { e.setAttribute('data-diff-attr', name); if (known.has(key)) e.setAttribute('data-diff-again', ''); } });
+        if (!known.has(key)) tally.attrs = (tally.attrs || 0) + 1;
+        known.add(key);
+      });
+    }
+    // A drawing written out anew: other names in it, and nothing else to be seen.
+    function sameDrawing(oldEl, newEl){
+      if (oldEl.localName !== 'svg' || newEl.localName !== 'svg') return false;
+      const x = oldEl.querySelectorAll('*'), y = newEl.querySelectorAll('*');
+      return x.length === y.length && x.length <= 400 && norm(oldEl.textContent) === norm(newEl.textContent)
+        && Array.from(x).every((o, i) => o.localName === y[i].localName && !attrChanges(o, y[i]).visible.length);
+    }
+
     // Which attributes differ: all of them, and those a reader could care about.
     function attrChanges(oldEl, newEl){
       const om = attrMap(oldEl), nm = attrMap(newEl);
@@ -2672,6 +2848,7 @@
         visible = visible.filter((k) => !isSilent(k, newEl) || (!alike && (!styled || k === 'class' || k === 'style')));
       }
       if (!visible.length && restyled.get(newEl) === oldEl) visible.push('class');
+      if (sheets && !visible.length) meetInSheets(oldEl, newEl);
       return { all: all, visible: visible, om: om };
     }
 
@@ -3523,14 +3700,21 @@
     }
 
     // For the old document and the new one: Map of what a block says -> the block, or null if several say it.
+    // Kept by the kind of block, and by the letters alone: an item may be a card or a row somewhere else.
     let saidBy = null;
     const SAID_MAX = 8000; // of longer ones the parts are looked at
+    const lettersOf = (t) => t.replace(/[^\p{L}\p{N}]+/gu, ''), isPiece = (el) => /^(li|tr)$/.test(el.localName) || (TAG_FAMILY[el.tagName] === 'box' && !!el.className);
     const readSaid = (root) => {
       const said = new Map();
       const sizeOf = (el) => {
         let n = 0;
         for (let c = el.firstChild; c; c = c.nextSibling) n += c.nodeType === 3 ? c.data.length : c.nodeType === 1 && !SKIP_TAGS.has(c.tagName) ? sizeOf(c) : 0;
-        if (n >= MOVED_MIN && n <= SAID_MAX){ const k = childKey(el); said.set(k, said.has(k) ? null : el); }
+        if (n > 3 && n <= SAID_MAX && el.localName !== RUN_TAG){
+          if (n >= MOVED_MIN){ const k = childKey(el); said.set(k, said.has(k) ? null : el); }
+          const t = lettersOf(el.textContent), other = said.get(t);
+          if (t.length > 3 && !(other && el.contains(other))) said.set(t, said.has(t) ? null : el);
+          else if (other) said.set(t, el); // (the outermost that says no more)
+        }
         return n;
       };
       for (let c = root.firstElementChild; c; c = c.nextElementSibling) sizeOf(c);
@@ -3544,9 +3728,12 @@
       if (saidBy) groups.forEach((g) => {
         if (!g.del.length || !g.ins.length) return;
         [[g.del, g.ins, saidBy[1], saidBy[0]], [g.ins, g.del, saidBy[0], saidBy[1]]].forEach(([mine, theirs, far, near]) => mine.forEach((el) => {
-          if (norm(el.textContent).length < MOVED_MIN) return;
-          const k = childKey(el), twin = far.get(k);
-          if (twin && near.get(k) && !theirs.some((x) => x.contains(twin))) away.add(el); // (in a box of its own now it is still here)
+          const long = norm(el.textContent).length >= MOVED_MIN;
+          if (!long && !isPiece(el)) return;
+          (long ? [childKey(el), lettersOf(el.textContent)] : [lettersOf(el.textContent)]).forEach((k) => {
+            const twin = far.get(k);
+            if (twin && near.get(k) && (long || isPiece(twin)) && !theirs.some((x) => x.contains(twin) || twin.contains(x))) away.add(el); // (in a box of its own now it is still here)
+          });
         }));
       });
       if (groups.length < 2) return away;
@@ -4383,20 +4570,52 @@
       // (Of what was looked into: once it went as a whole its parts did, and once a part of it did it no longer can.)
       const left = (x) => !!x && (!!x.mate || left(x.from)), free = (x) => !!x && !x.split && !left(x);
       const pair = (x, y) => { x.mate = y; y.mate = x; [x, y].forEach((z) => { for (let p = z.from; p; p = p.from) p.split = true; }); }, isItem = (x) => /^(li|dt|dd)$/.test(x.el.localName);
+      // One of a kind: an item, or a card among others of its class. Of these a word or two is a name.
+      const kinds = new Map(), sameKind = (el) => {
+        const k = el.localName + '.' + el.className;
+        if (!kinds.has(k)) kinds.set(k, Array.from(doc.body.querySelectorAll(el.localName)).filter((o) => o.className === el.className));
+        return kinds.get(k);
+      };
+      const isCard = (x) => x.el.localName === 'li' || (TAG_FAMILY[x.el.tagName] === 'box' && !!x.el.className && sameKind(x.el).length > 2);
+      const isName = (x) => x.says.length > 2 || (isCard(x) && /[\p{Script=Han}\p{Script=Katakana}]{2}/u.test(x.says));
       const home = (el) => (el.localName === 'tr' ? el.closest('table') : /^(li|dt|dd)$/.test(el.localName) ? el.parentNode : null);
       // Not at the same place. (Parts of two that are: only if these are built alike. Of another shape settleShapes can tell more.)
       const whole = (x) => (x.from ? whole(x.from) : x), shape = (x) => x.shape || (x.shape = shapeOf([x.el]));
-      const kin = (x, y) => {
-        const p = whole(x), q = whole(y);
-        return sameTagFamily(x.el, y.el) && (p.gap !== q.gap || p.el.parentNode !== q.el.parentNode || ((p !== x || q !== y) && shape(p) === shape(q)));
-      };
+      const apart = (x, y) => { const p = whole(x), q = whole(y); return p.gap !== q.gap || p.el.parentNode !== q.el.parentNode; };
+      const kin = (x, y) => sameTagFamily(x.el, y.el) && (apart(x, y) || ((x.from || y.from) && shape(whole(x)) === shape(whole(y))));
       const like = (x, y) => (x.el.localName === 'tr' && home(x.el) !== home(y.el) ? 0 : (behind(x.el) ? contentSimilarity : nodeSimilarity)(x.was, y.el));
       const at = new Map(went.concat(came).map((x) => [x.el, x]));
       const times = new Map(); // per tag, how often what is said
       const once = (x) => {
-        const tag = x.el.localName;
-        if (!times.has(tag)){ const m = new Map(); times.set(tag, m); doc.body.querySelectorAll(tag).forEach((el) => { const t = norm(el.textContent); m.set(t, (m.get(t) || 0) + 1); }); }
+        const box = isCard(x) && !isItem(x), tag = x.el.localName + (box ? '.' + x.el.className : '');
+        if (!times.has(tag)){ const m = new Map(); times.set(tag, m); (box ? sameKind(x.el) : doc.body.querySelectorAll(tag)).forEach((el) => { const t = norm(el.textContent); m.set(t, (m.get(t) || 0) + 1); }); }
         return times.get(tag).get(x.says) === 2; // here and there
+      };
+      // The same across all kinds of pieces, and by the letters alone.
+      const bare = (x) => (x.letters === undefined ? (x.letters = lettersOf(x.says)) : x.letters);
+      let page = null;
+      const nowhereElse = (t) => { if (page === null) page = lettersOf(doc.body.textContent); const a = page.indexOf(t), b = a < 0 ? -1 : page.indexOf(t, a + t.length); return b >= 0 && page.indexOf(t, b + t.length) < 0; };
+      // It had a word put to it on the way, or lost one, where nothing else says what both do.
+      const added = (x, y) => {
+        const [few, many] = [bare(x), bare(y)].sort((p, q) => p.length - q.length);
+        return few.length > 3 && few.length * 2 >= many.length && many.includes(few) && nowhereElse(few);
+      };
+      // Another kind of piece where it stands now: an item that is a paragraph there, a row that is an item.
+      // (Two short paragraphs are not enough to go by: one of the two has to be an item, a card or a row.)
+      const named = (x) => x.says.length > 2 || /[\p{Script=Han}\p{Script=Katakana}]{2}/u.test(x.says), piece = (x) => isItem(x) || isCard(x) || (x.says.length > 4 && isPiece(x.el)) || x.el.localName === 'tr';
+      const line = (x) => free(x) && named(x) && !/^h[1-6]$/.test(x.el.localName) && (x.el.localName === 'tr' || Array.from(x.el.querySelectorAll('*')).filter((el) => PIECE_TAGS.test(el.localName) && !Array.from(el.children).some((c) => PIECE_TAGS.test(c.localName))).length < 2);
+      const other = (x, y) => !sameTagFamily(x.el, y.el) && apart(x, y) && (piece(x) || piece(y) || Math.min(x.says.length, y.says.length) >= MOVED_MIN);
+      const alike = (x, y) => kin(x, y) && ((isCard(x) && isCard(y)) || Math.min(x.says.length, y.says.length) >= MOVED_MIN);
+      // Surer than what is only like it: the same letters, or these and a word, and nothing else says them.
+      const surely = () => {
+        const olds = went.filter(line), news = olds.length ? came.filter(line) : [], by = new Map(), few = olds.length * news.length <= EVERY_PAIR, found = [];
+        news.forEach((y) => { const k = bare(y); by.set(k, (by.get(k) || []).concat(y)); });
+        if (news.length) olds.forEach((x) => {
+          const k = bare(x), same = k ? (by.get(k) || []).filter((y) => other(x, y) || alike(x, y)) : [];
+          if (same.length === 1 && nowhereElse(k)) found.push([3, x, same[0]]);
+          else if (few) news.forEach((y) => { if ((other(x, y) || alike(x, y)) && added(x, y)) found.push([2, x, y]); });
+        });
+        return found.sort((p, q) => q[0] - p[0]);
       };
       // In two parts that went and came as a whole: a sentence that others say too, a short term or its value.
       const byChance = (x, y) => !!x.from && !!y.from && /^(p|li|dt|dd|h[1-6])$/.test(x.el.localName) && (!once(x) || (x.says.length < MOVED_MIN && x.el.localName !== 'li'));
@@ -4406,7 +4625,7 @@
         const same = new Map();
         news.filter(free).forEach((y) => { const l = same.get(key(y)); if (l) l.push(y); else same.set(key(y), [y]); });
         olds.filter(free).forEach((x) => {
-          const l = same.get(key(x)) || [], k = l.findIndex((y) => kin(x, y) && !byChance(x, y) && (x.says.length >= MOVED_MIN || (home(x.el) && home(x.el) === home(y.el)) || (isItem(x) && x.says.length > 2 && once(x))));
+          const l = same.get(key(x)) || [], k = l.findIndex((y) => kin(x, y) && !byChance(x, y) && (x.says.length >= MOVED_MIN || (home(x.el) && home(x.el) === home(y.el)) || ((isItem(x) || isCard(x)) && isName(x) && once(x))));
           if (k >= 0) pair(x, l.splice(k, 1)[0]);
         });
       };
@@ -4430,7 +4649,9 @@
       inPieces(went, came);
       inPieces(came, went);
       // All but the same. (Sections of one document are often worded alike.)
-      const long = (x) => free(x) && x.says.length >= EDITED_MIN, olds = went.filter(long), news = came.filter(long), likely = [];
+      const kept = new Set(), keep = ([, x, y]) => { if (!free(x) || !free(y) || kept.has(x) || kept.has(y)) return; if (kin(x, y)) pair(x, y); else kept.add(x).add(y); };
+      surely().forEach(keep);
+      const long = (x) => free(x) && !kept.has(x) && x.says.length >= EDITED_MIN, olds = went.filter(long), news = came.filter(long), likely = [];
       if (olds.length && news.length){
         heard = {};
         const near = olds.length * news.length > EVERY_PAIR ? likelyPartners(olds.map((x) => x.was), news.map((y) => y.el)) : null;
@@ -4459,6 +4680,7 @@
         came.push(...news);
         wordForWord(went, came);
       }
+      surely().forEach(keep);
       // What stands right beside it went along: a heading of two letters, say.
       went.filter((x) => x.mate && x.mate !== x).forEach((x) => ['previousElementSibling', 'nextElementSibling'].forEach((to) => {
         const next = (z) => { let el = z.el[to]; while (el && at.has(el) && !at.get(el).was !== !z.was) el = el[to]; return at.get(el); }; // in its own document
@@ -4496,6 +4718,27 @@
         if (row) padInsertedRow(now);
         [[was, 'del'], [now, 'ins']].forEach(([el, kind]) => { el.removeAttribute('data-diff-attr'); el.setAttribute('data-diff-block', kind); el.setAttribute('data-diff-moved', id); });
       });
+      // What is another kind of piece there: word for word, with a word put to it, or all but the same.
+      const olden = went.filter(line), newer = olden.length ? came.filter(line) : [];
+      if (newer.length){
+        const found = surely().filter(([, x, y]) => !kin(x, y));
+        if (olden.length * newer.length <= EVERY_PAIR){
+          heard = {};
+          olden.forEach((x) => newer.forEach((y) => {
+            if (!other(x, y) || Math.min(x.says.length, y.says.length) < EDITED_MIN || Math.min(x.says.length, y.says.length) * 2 < Math.max(x.says.length, y.says.length)) return;
+            const sc = bagOverlap(wordsIn(x.was), wordsIn(y.el));
+            if (sc >= (x.part === y.part ? ONE_THING : (ONE_THING + ALL_BUT_THE_SAME) / 2)) found.push([sc, x, y]);
+          }));
+          heard = null;
+        }
+        const reshape = found.length ? shapeTool(doc) : null;
+        found.sort((p, q) => q[0] - p[0]).forEach(([sc, x, y]) => {
+          if (!free(x) || !free(y) || !reshape([x.el], [y.el], sc > 1)) return;
+          pair(x, y);
+          x.el.setAttribute('data-diff-block', 'del');
+          y.el.setAttribute('data-diff-block', 'ins');
+        });
+      }
       // Where all of what one held has moved, nothing else is to be said about it either.
       went.concat(came).filter((x) => x.split && !x.from).forEach(({ el }) => {
         const rest = (n) => (n.nodeType === 3 ? !blankText(n.data) : n.nodeType === 1 && !SKIP_TAGS.has(n.tagName) && !n.hasAttribute('data-diff-moved') && (isAtom(n) || Array.from(n.childNodes).some(rest)));
@@ -4538,8 +4781,8 @@
 
     // Paragraphs that are a list now, a table that is a row of cards: what stands there says the same in
     // another shape. Its words are as good as moved, and what was edited on the way stands out from them.
-    function settleShapes(doc){
-      const top = (n) => n.nodeType === 1 && n.namespaceURI === 'http://www.w3.org/1999/xhtml' && n.hasAttribute('data-diff-block');
+    // Gives the function that says so of what went and what came, and tells whether it did.
+    function shapeTool(doc){
       const read = (list) => {
         const R = { text: '', atoms: new Map(), span: new Map(), wraps: [], bits: [], units: [] };
         const cut = () => { R.text += '\n'; };
@@ -4571,17 +4814,18 @@
           m.appendChild(part);
         }
       };
-      const settle = (dels, inss, run) => {
-        if (!dels.length || !inss.length || shapeOf(dels) === shapeOf(inss)) return;
+      // (sure: it is known already that they are one.)
+      return (dels, inss, sure) => {
+        if (!dels.length || !inss.length || (!sure && shapeOf(dels) === shapeOf(inss))) return false;
         const O = read(dels), N = read(inss), a = runTokens(O, false), b = runTokens(N, false);
         const all = [textWeight(a, 0, a.length), textWeight(b, 0, b.length)];
-        if (Math.min(...all) < 3) return;
+        if (!sure && Math.min(...all) < 3) return false;
         let hunks = tokenHunks(a, b, O.text, N.text);
-        if (!hunks) return;
+        if (!hunks) return false;
         hunks = wholeNumbers(hunks, a, b, O, N).filter((h) => tells(a, h.i0, h.i1) || tells(b, h.j0, h.j1));
         const lost = [hunks.reduce((n, h) => n + textWeight(a, h.i0, h.i1), 0), hunks.reduce((n, h) => n + textWeight(b, h.j0, h.j1), 0)];
         // Most of one side has to be there on the other, and in stretches worth the name.
-        if (Math.min(lost[0] / all[0], lost[1] / all[1]) > 1 - REPLACE_RATIO || (all[0] - lost[0]) / (hunks.length + 1) < 4) return;
+        if (!sure && (Math.min(lost[0] / all[0], lost[1] / all[1]) > 1 - REPLACE_RATIO || (all[0] - lost[0]) / (hunks.length + 1) < 4)) return false;
         [[O, a, 'del', 'i'], [N, b, 'ins', 'j']].forEach(([R, T, kind, k]) => {
           let first = 0;
           R.units.map(([el, , to]) => {
@@ -4594,11 +4838,12 @@
             parts.filter(([s, e]) => tells(T, s, e)).reverse().forEach(([s, e]) => mark(R, T[s].s, T[e - 1].e, kind));
           });
         });
-        // All of it as it was, then all of it as it is.
-        const now = run.find((el) => el.getAttribute('data-diff-block') === 'ins');
-        run.slice(run.indexOf(now)).filter((el) => el.getAttribute('data-diff-block') === 'del').forEach((el) => now.before(el));
+        return true;
       };
-      const seen = new Set();
+    }
+    function settleShapes(doc){
+      const top = (n) => n.nodeType === 1 && n.namespaceURI === 'http://www.w3.org/1999/xhtml' && n.hasAttribute('data-diff-block');
+      const settle = shapeTool(doc), seen = new Set();
       Array.from(doc.body.querySelectorAll('[data-diff-block]')).forEach((el) => {
         if (seen.has(el) || !top(el) || el.parentElement.closest('[data-diff-block]')) return;
         const run = [], open = (kind) => run.filter((n) => n.getAttribute('data-diff-block') === kind && !n.hasAttribute('data-diff-moved'));
@@ -4607,19 +4852,24 @@
           if (!top(n)) break;
           seen.add(n); run.push(n);
         }
-        settle(open('del'), open('ins'), run);
+        if (!settle(open('del'), open('ins'))) return;
+        // All of it as it was, then all of it as it is.
+        const now = run.find((n) => n.getAttribute('data-diff-block') === 'ins');
+        run.slice(run.indexOf(now)).filter((n) => n.getAttribute('data-diff-block') === 'del').forEach((n) => now.before(n));
       });
     }
 
     // A sentence that is gone from one paragraph and stands in another, or in a box of its own, moved as well.
     function settleSentences(doc){
-      const said = { del: new Map(), ins: new Map() }, count = (t, what) => (t.match(what) || []).length;
+      const maps = () => ({ del: new Map(), ins: new Map() }), said = maps(), along = maps(), count = (t, what) => (t.match(what) || []).length;
       doc.body.querySelectorAll('ins[data-diff], del[data-diff], [data-diff-block]').forEach((m) => {
-        if (m.hasAttribute('data-diff-moved') || m.parentElement.closest('[data-diff-block]') || m.closest('pre, svg, select')) return;
-        const says = norm(m.textContent), list = said[m.getAttribute('data-diff') || m.getAttribute('data-diff-block')], k = says.replace(/\s+/g, '');
+        if (m.hasAttribute('data-diff-moved') || m.parentElement.closest('[data-diff-block]:not([data-diff-moved])') || m.closest('pre, svg, select')) return;
+        const says = norm(m.textContent), list = (m.parentElement.closest('[data-diff-block]') ? along : said)[m.getAttribute('data-diff') || m.getAttribute('data-diff-block')], k = says.replace(/\s+/g, '');
         if (!list || (count(says, /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu) < 12 && count(says, /[\p{L}\p{N}]+/gu) < 6)) return; // a few words may be the same by chance
         list.set(k, list.has(k) ? null : m);
       });
+      // (What a piece that moved itself lost, or got, counts where nothing else says it.)
+      ['del', 'ins'].forEach((kind) => along[kind].forEach((m, k) => { if (!said[kind].has(k)) said[kind].set(k, m); }));
       const moved = [];
       said.del.forEach((was, k) => {
         const now = said.ins.get(k);
@@ -4682,6 +4932,8 @@
 
     function buildDiff(oldDoc, newDoc){
       const tally = {add:0, del:0, blocks:0, attrs:0};
+      try { sheets = readSheets(oldDoc, newDoc); } catch (e) { sheets = null; }
+      try { defs = readDefs(oldDoc, newDoc); } catch (e) { defs = null; }
       const css = (doc) => Array.from(doc.querySelectorAll('style')).map((s) => s.textContent).join('\n');
       pageCss = css(oldDoc) + css(newDoc);
       idMoves = new Map();
@@ -4704,6 +4956,8 @@
       settleGridRows(newDoc);
       markSelects(newDoc);
       normalizeTables(newDoc);
+      settleSheets(newDoc, tally);
+      settleDefs(newDoc, tally);
       return tally;
     }
 
@@ -4883,7 +5137,10 @@
     // shape of a chart, the choice a list used to show) carries data-diff-tool, and off() takes
     // all of it back.
     function paintPane(){
-      const SVG = 'http://www.w3.org/2000/svg', FAINT = .36;
+      const SVG = 'http://www.w3.org/2000/svg';
+      // How much is left of what stayed the same, and of the colour of what only moved. The same share
+      // is harder to read on a light page than on a dark one: there it takes more to look as faint.
+      let FAINT = .36, MOVED = .6;
       // On paper, on a dark page, and on a strong colour such as a blue button.
       const HUES = {
         del: { pale: [201, 42, 72], dark: [255, 110, 132], strong: [255, 196, 203] },
@@ -4963,7 +5220,7 @@
       const css = (c, alpha) => { const a = alpha === undefined ? 1 : alpha; return (a < 1 ? 'rgba(' : 'rgb(') + [0, 1, 2].map((i) => Math.round(c[i])).join(',') + (a < 1 ? ',' + Math.round(a * 1000) / 1000 : '') + ')'; };
       const hue = (kind, ground) => {
         const t = HUES[kind.slice(0, 3)][lum(ground) < .62 && spread(ground) > 90 ? 'strong' : lum(ground) < .5 ? 'dark' : 'pale'];
-        return / moved$/.test(kind) ? mix(t, .6, ground) : t;
+        return / moved$/.test(kind) ? mix(t, MOVED, ground) : t;
       };
 
       // ---- One round of reading, then one of writing ----
@@ -5111,6 +5368,42 @@
         else new Set([e].filter(hasWords).concat(texts(e).map((t) => t.parentElement))).forEach((x) => seated(x, seat));
       };
 
+      // ---- Copies of what a drawing refers to ----
+      // A gradient in grey, the head of an arrow in the colour of its line. (Safari has no filter for a part
+      // of a drawing, and no context-stroke.) paint: colours the copy, or says that none is needed.
+      let copies = new Map(), dimmed = new Set();
+      const refOf = (v) => (/^url\([^#]*#([^"')]+)/.exec(v || '') || [])[1];
+      const dyed = (id, how, paint) => {
+        const key = how + ' ' + id;
+        if (copies.has(key)) return copies.get(key).name;
+        const own = document.getElementById(id), c = own && own.namespaceURI === SVG ? own.cloneNode(true) : null, made = c ? paint(own, c) : null;
+        if (made) {
+          c.querySelectorAll('[id]').forEach((x) => x.removeAttribute('id'));
+          c.id = 'diff-paint-' + (copies.size + 1);
+          c.setAttribute('data-diff-tool', '');
+        }
+        copies.set(key, { name: made ? c.id : made === false ? id : null, own: own, copy: made ? c : null });
+        return copies.get(key).name;
+      };
+      const putCopies = () => copies.forEach((x) => { if (x.copy) add(x.copy, x.own.parentNode, x.own.nextSibling); });
+      const tint = (x, copy, as) => ['fill', 'stroke'].reduce((n, k) => {
+        const v = look(x)[k], to = v === 'none' || /^url/.test(v) ? null : as(read(v));
+        if (to) copy.style.setProperty(k, to, 'important');
+        return n || !!to;
+      }, false);
+      const greyed = (c) => (c[3] && spread(c) > 8 ? css(grey(c), c[3]) : null);
+      const inGrey = (own, copy) => {
+        const all = (e) => Array.from(e.querySelectorAll('*'));
+        if (own.localName === 'pattern') return all(own).map((x, i) => tint(x, all(copy)[i], greyed)).some(Boolean);
+        let from = own;
+        for (let n = 0; from && !from.querySelector('stop') && n < 9; n++) from = document.getElementById((from.getAttribute('href') || from.getAttribute('xlink:href') || '').slice(1)); // the stops of another one
+        const stops = from ? Array.from(from.querySelectorAll('stop')) : [], colours = stops.map((x) => read(look(x).stopColor));
+        if (!colours.some(greyed)) return stops.length ? false : null;
+        if (from !== own) stops.forEach((x) => copy.appendChild(x.cloneNode(true)));
+        copy.querySelectorAll('stop').forEach((x, i) => x.style.setProperty('stop-color', css(grey(colours[i]), colours[i][3]), 'important'));
+        return true;
+      };
+
       // ---- What goes where ----
       // holds: has a change somewhere inside. shows: one that is on the page right now.
       // open: may not be made pale as one piece, because something in it would come loose from
@@ -5170,10 +5463,25 @@
         if (at.seat && !isPart(e) && bareWords(e)) { seatWords(e, at.seat); return; }
         keepInk(e, at);
         if (isPart(e)) { restPart(e, cs, at); return; }
+        if (inDrawing(e)) { inside(e, (c) => css(mix(grey(c), FAINT, at.g), c[3]), at); return; }
         resting.push(e);
         set(e, 'filter', faint(cs));
         if (at.tinted && cs.display === 'inline') reline(e);
         if (Math.abs(lum(at.g) - lum(at.o)) > .12) readable(e, at);
+      };
+      // Text in a foreignObject. Safari draws what has a filter, an opacity or a place of its own at the wrong
+      // spot in there: it steps back by its colours alone.
+      const inDrawing = (e) => { for (let n = e.parentElement; n; n = n.parentElement) if (n.namespaceURI === SVG) return true; return false; };
+      const inside = (e, as, at) => {
+        const cs = look(e), put = (k, v) => { const c = read(v), to = c[3] ? as(c) : null; if (to) set(e, k, to); };
+        if (e.localName === 'svg') { if (at) Array.from(e.children).forEach((c) => { if (!SKIP.test(c.localName)) restPart(c, look(c), at); }); return; }
+        if (PICTURE.test(e.localName)) { if (!/^Apple/.test(navigator.vendor)) set(e, 'filter', at ? faint(cs) : 'grayscale(1)'); return; }
+        put('color', cs.color);
+        if (cs.webkitTextFillColor !== cs.color) put('-webkit-text-fill-color', cs.webkitTextFillColor);
+        put('background-color', cs.backgroundColor);
+        SIDES.forEach((s) => { if (parseFloat(cs.getPropertyValue('border-' + s + '-width'))) put('border-' + s + '-color', cs.getPropertyValue('border-' + s + '-color')); });
+        if (/gradient\(/.test(cs.backgroundImage)) set(e, 'background-image', cs.backgroundImage.replace(COLOUR, (v) => as(read(v)) || v));
+        if (at) Array.from(e.children).forEach((c) => { if (!SKIP.test(c.localName)) inside(c, as, at); });
       };
       // Inside a drawing a filter needs a box to work on. A line lying flat has none and would
       // vanish, and Safari has no such filters there at all.
@@ -5187,11 +5495,20 @@
         }
         set(e, 'opacity', String(Math.round(Number(cs.opacity) * FAINT * 1000) / 1000));
         [e].concat(Array.from(e.querySelectorAll('*'))).forEach((x) => {
-          if (x.namespaceURI !== SVG) { if (x.parentElement.namespaceURI === SVG) set(x, 'filter', 'grayscale(1)'); return; }
+          if (x.namespaceURI !== SVG) { inside(x, greyed); return; }
           if (!(x instanceof SVGGeometryElement || /^(text|tspan|textPath|use|g)$/.test(x.localName))) return;
           const c = look(x);
-          if (/^url/.test(c.fill)) set(x, 'filter', 'grayscale(1)'); // a gradient
-          ['fill', 'stroke'].forEach((k) => { if (c[k] === 'none' || /^url/.test(c[k])) return; const v = read(c[k]); if (v[3] && spread(v) > 8) set(x, k, css(grey(v), v[3])); });
+          dimmed.add(x);
+          ['fill', 'stroke'].forEach((k) => {
+            if (c[k] === 'none') return;
+            if (/^url/.test(c[k])) { // a gradient
+              const id = refOf(c[k]), name = id && dyed(id, 'grey', inGrey);
+              if (!name) set(x, 'filter', 'grayscale(1)'); else if (name !== id) set(x, k, 'url(#' + name + ')');
+              return;
+            }
+            const to = greyed(read(c[k]));
+            if (to) set(x, k, to);
+          });
         });
       };
       // The ground went pale (a dark footer): white words on it would be gone.
@@ -5362,20 +5679,17 @@
       // The head of an arrow is drawn once and used by many lines: it takes the colour of each.
       // What is white in it, a hollow head, stays white.
       const arrows = () => {
-        const used = new Map();
         if (document.querySelector('marker')) document.querySelectorAll('svg path,svg line,svg polyline,svg polygon').forEach((e) => {
-          const cs = look(e);
-          [cs.markerStart, cs.markerMid, cs.markerEnd].forEach((v) => {
-            const id = /#([^"')]+)/.exec(v || '');
-            if (id) used.set(id[1], cs.stroke !== 'none' && used.get(id[1]) !== null ? groundOf(e.closest('svg')) : null);
+          const cs = look(e), to = ((paints.get(e) || {})[''] || {}).stroke, ends = ['marker-start', 'marker-mid', 'marker-end'].filter((k) => refOf(cs.getPropertyValue(k)));
+          if (!ends.length || cs.stroke === 'none' || (!to && !dimmed.has(e))) return;
+          const ground = groundOf(e.closest('svg')), as = to ? (c) => (Math.abs(lum(over(c, ground)) - lum(ground)) > .08 ? to : null) : greyed;
+          ends.forEach((k) => {
+            const id = refOf(cs.getPropertyValue(k)), name = dyed(id, to || 'grey', (own, copy) => {
+              const parts = Array.from(copy.querySelectorAll('*'));
+              return Array.from(own.querySelectorAll('*')).map((x, i) => x instanceof SVGGeometryElement && tint(x, parts[i], as)).some(Boolean);
+            });
+            if (name && name !== id) set(e, k, 'url(#' + name + ')');
           });
-        });
-        used.forEach((ground, id) => {
-          const m = ground && document.getElementById(id);
-          if (m) m.querySelectorAll('path,line,polyline,polygon,circle,rect,ellipse').forEach((x) => ['fill', 'stroke'].forEach((k) => {
-            const v = look(x)[k];
-            if (v !== 'none' && !/^url/.test(v) && Math.abs(lum(over(read(v), ground)) - lum(ground)) > .12) set(x, k, 'context-stroke');
-          }));
         });
       };
 
@@ -5389,7 +5703,7 @@
         const fresh = resting.filter(flat);
         const raise = (e) => {
           const cs = look(e);
-          if (Number(cs.zIndex) > 0) return;
+          if (Number(cs.zIndex) > 0 || inDrawing(e)) return;
           if (cs.position === 'static') {
             if (SIDES.some((s) => cs[s] !== 'auto')) return;
             set(e, 'position', 'relative');
@@ -5971,9 +6285,10 @@
         // Nothing to point at, on this side or the other: the page is left as it is.
         if (!document.body || !(document.body.querySelector(MARKS) || document.querySelector('style[data-diff-any]'))) { place(); return; }
         settle(own);
-        styles = new Map(); grounds = new Map(); paints = new Map(); seats = new Map();
+        styles = new Map(); grounds = new Map(); paints = new Map(); seats = new Map(); copies = new Map(); dimmed = new Set();
         if (oneColumn()) beside();
         page = paper();
+        [FAINT, MOVED] = lum(page) < .5 ? [.36, .6] : [.46, .7];
         const says = read(look(document.body).color);
         ink = Math.abs(lum(says) - lum(page)) > .5 ? says : lum(page) < .5 ? [230, 232, 235] : [31, 35, 40];
         survey();
@@ -5989,6 +6304,7 @@
         pictures();
         arrows();
         inOrder();
+        putCopies();
         write();
         settle(own);
         if (oneColumn()) unbroken();
@@ -7386,16 +7702,28 @@
   // Every distinct stop element with its document-coordinate top (unsorted, not collapsed).
   // (A number that only counted on is one only where nothing else changed.)
   function jumpStopEntries(all){
-    var seen = [], out = [];
+    var seen = [], out = [], shapes = [];
     Array.prototype.forEach.call(document.querySelectorAll(JUMP_MARK_SEL), function(mark){
-      if (mark.closest('[data-align-spacer]') || (!all && mark.getAttribute('data-diff-moved') === 'nth')) return;
-      if (!jumpMarkHasContent(mark)) return;
+      if (mark.closest('[data-align-spacer]') || (!all && (mark.getAttribute('data-diff-moved') === 'nth' || mark.hasAttribute('data-diff-again')))) return;
+      var wordless = !jumpMarkHasContent(mark);
+      if (wordless && !mark.matches('[data-diff-attr], hr, svg *')) return;
       mark = boxOf(mark);
       if (!mark || !drawn(mark) || (veils && veilOf(mark) && veilOf(mark) !== mark && doors.some(function(d){ return d.root.contains(mark); }))) return;
+      if (wordless){ shapes.push(mark); return; }
       var unit = jumpStopUnitOf(mark);
       if (!unit || unit.hasAttribute('data-align-spacer') || seen.indexOf(unit) >= 0) return;
       seen.push(unit);
       out.push({ el: unit, y: unit.getBoundingClientRect().top + window.scrollY });
+    });
+    // A bar, a dot, a part of a drawing has no words to stop at. It is a place of its own only where
+    // none of its drawing, or of the line it stands in, is one.
+    shapes.forEach(function(mark){
+      var r = mark.getBoundingClientRect(), all = mark;
+      if (Math.max(r.width, r.height) < 4) return;
+      while (all.ownerSVGElement) all = all.ownerSVGElement;
+      var unit = all === mark ? jumpStopUnitOf(mark) : all;
+      if (out.some(function(o){ return unit.contains(o.el) || o.el.contains(unit); })) return;
+      out.push({ el: mark, y: r.top + window.scrollY });
     });
     return out.length || all ? out : jumpStopEntries(true);
   }
@@ -8553,7 +8881,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
     }
 
     function mdMerged(bHtml, aHtml) {
-      leftRuns = []; leftTwins = new Map(); swappedUnits = new Set(); sameThing = new Map(); idMoves = new Map(); pageCss = '';
+      leftRuns = []; leftTwins = new Map(); swappedUnits = new Set(); sameThing = new Map(); idMoves = new Map(); pageCss = ''; sheets = null;
       const was = mdRead(bHtml), now = mdRead(aHtml), tally = { add: 0, del: 0, blocks: 0, attrs: 0 }, out = [];
       headLeads = [was.doc, now.doc].map(readLeads);
       idRuns = [was.doc, now.doc].map(readIdRuns);
@@ -8776,7 +9104,12 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       };
 
       monaco.editor.defineTheme('custom-vs-dark', { base: 'vs-dark', inherit: true, rules: [], colors: { ...commonColors, 'editor.background': '#1e1e1e' }});
-      monaco.editor.defineTheme('custom-vs-light', { base: 'vs', inherit: true, rules: [], colors: { ...commonColors, 'editor.background': '#fffffe' }});
+      // (On white Monaco's own red and green are hardly to be seen. See-through, for the selection to show.)
+      monaco.editor.defineTheme('custom-vs-light', { base: 'vs', inherit: true, rules: [], colors: { ...commonColors, 'editor.background': '#fffffe',
+        'diffEditor.insertedLineBackground': '#48ca704d', 'diffEditor.insertedTextBackground': '#44c77080', 'diffEditorGutter.insertedLineBackground': '#1eb4505c',
+        'diffEditor.removedLineBackground': '#ff55664d', 'diffEditor.removedTextBackground': '#ff687b80', 'diffEditorGutter.removedLineBackground': '#f0325052',
+        'diffEditorOverview.insertedForeground': '#1a7f37b3', 'diffEditorOverview.removedForeground': '#c92a48b3'
+      }});
       monaco.editor.defineTheme('custom-github-dark', { base: 'vs-dark', inherit: true, rules: [], colors: { ...commonColors, 'editor.background': '#0d1117' }});
       monaco.editor.defineTheme('custom-noctis-hc', { 
         base: 'vs-dark', inherit: true, rules: [ { background: '000000' } ], 
@@ -9437,7 +9770,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
           rowEls = null;
           leftRuns = null;
           swappedUnits = null;
-          idMoves = headLeads = idRuns = saidBy = null;
+          idMoves = headLeads = idRuns = saidBy = sheets = defs = null;
           removeStage(oldStage && oldStage.frame);
           removeStage(newStage && newStage.frame);
         }
