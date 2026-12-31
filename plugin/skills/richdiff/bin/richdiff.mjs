@@ -11,12 +11,12 @@ import * as path from 'node:path';
 import * as os from 'node:os';
 import * as http from 'node:http';
 import { randomUUID } from 'node:crypto';
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-// --version の出力はここが元。plugin.json の version と手で揃える
-// （claude plugin tag が両者の一致を検証してくれる）。
-const VERSION = '1.10.1';
+// --version の出力はここ。値は plugin/build.mjs が plugin.json の version から
+// 書き込むので、手で直さない（行の形も変えない）。
+const VERSION = '1.45.0';
 
 // Node の下限。18 を下回ったら動かさない。
 // 18 と 20 はサポート切れなので --help / README では 22 以上を勧めるが、
@@ -37,9 +37,21 @@ const HELP_TEXT = `richdiff v${VERSION} — md / html の変更をブラウザ�
   --view auto|text|markdown|html   表示方法（既定 auto。拡張子から判定）
   --port <n>                       ポート番号（既定は毎回空きポートを探す）
   --no-open                        ブラウザを開かず URL だけ出す
-  --server-timeout <秒>            無操作でサーバが終了するまでの秒数（既定 1800）
+  --server-timeout <秒>            無操作でサーバが終了するまでの秒数（既定 1800。
+                                   スリープしていた時間は数えない）
   --version                        バージョンを表示
   --help                           このヘルプを表示
+
+--git のパス:
+  実行したフォルダから指定する。フォルダは中の変更ファイル全部。省略するとリポジトリ全体。
+  名前の変更は「旧 → 新」として追う（新しい方が git に追加されていなければ削除と新規）。
+
+表示について:
+  文字コードは BOM、UTF-8、ISO-2022-JP、Shift_JIS、EUC-JP を判定する。改行コード
+  （CRLF と LF）の違いは差分にしない。画像・PDF・圧縮ファイル・バイナリ・
+  サブモジュールは表示せず、名前を標準エラーに出す。
+  相対パスの画像・CSS・フォントは文書の場所を基準に読み込む（前後で同じ現在の版。
+  / で始まるパスと . で始まる名前は読み込まない）。
 
 必要なもの: Node.js ${MIN_NODE_MAJOR} 以上（Node ${RECOMMENDED_NODE_MAJOR} 以上を推奨。
 18 と 20 はサポートが切れているため）。依存パッケージはありません。
@@ -118,7 +130,8 @@ export function naturalViewAndLang(label) {
 }
 
 export function resolveFile(entry, forcedView) {
-  const { view, lang } = naturalViewAndLang(entry.label);
+  // 名前の変更は label が「旧 → 新」になるので、種類は新しいパス (entry.path) で決める
+  const { view, lang } = naturalViewAndLang(entry.path || entry.label);
   return {
     label: entry.label,
     before: entry.before,
@@ -132,6 +145,7 @@ export function resolveFile(entry, forcedView) {
 export function parseArgs(argv) {
   const opts = {
     mode: null,
+    modes: new Set(),
     proposedPairs: [],
     gitPaths: [],
     gitRev: 'HEAD',
@@ -166,9 +180,11 @@ export function parseArgs(argv) {
       if (eq < 0) throw new Error(`--proposed の指定が不正です（<path>=<新内容ファイル> の形で）: ${v}`);
       opts.proposedPairs.push({ path: v.slice(0, eq), newFile: v.slice(eq + 1) });
       opts.mode = 'proposed';
+      opts.modes.add('proposed');
       i += 2;
     } else if (a === '--git') {
       opts.mode = 'git';
+      opts.modes.add('git');
       i += 1;
     } else if (a === '--rev') {
       const v = argv[i + 1];
@@ -184,12 +200,14 @@ export function parseArgs(argv) {
       }
       opts.pairArgs = [before, after];
       opts.mode = 'pair';
+      opts.modes.add('pair');
       i += 3;
     } else if (a === '--manifest') {
       const v = argv[i + 1];
       if (v === undefined) throw new Error('--manifest には json ファイルが必要です');
       opts.manifestFile = v;
       opts.mode = 'manifest';
+      opts.modes.add('manifest');
       i += 2;
     } else if (a === '--view') {
       const v = argv[i + 1];
@@ -201,7 +219,7 @@ export function parseArgs(argv) {
     } else if (a === '--port') {
       const v = argv[i + 1];
       const n = parseInt(v, 10);
-      if (!v || Number.isNaN(n) || n <= 0) throw new Error(`--port の値が不正です: ${v}`);
+      if (!v || Number.isNaN(n) || n <= 0 || n > 65535) throw new Error(`--port の値が不正です: ${v}`);
       opts.port = n;
       i += 2;
     } else if (a === '--no-open') {
@@ -232,17 +250,156 @@ export function parseArgs(argv) {
   return opts;
 }
 
-// ---- 各モードから files を作る -------------------------------------------
+// ---- 文字コード -----------------------------------------------------------
+// 中身を読んでも意味のない拡張子。svg は文字として比べる。
+const BINARY_EXT = /\.(png|jpe?g|gif|webp|avif|bmp|ico|tiff?|heic|psd|pdf|zip|t?gz|bz2|xz|7z|rar|jar|docx|xlsx|pptx|woff2?|ttf|otf|eot|mp[34]|mov|wasm|exe|dll|so|dylib)$/i;
 
-function readFileOrEmpty(p) {
+// fatal で読めたものだけを返す。ICU の小さい Node にはデコーダが無いので null になる。
+function tryDecode(label, buf) {
   try {
-    return fs.readFileSync(p, 'utf8');
+    return new TextDecoder(label, { fatal: true }).decode(buf);
   } catch {
-    return '';
+    return null;
   }
 }
 
+// ICU の Shift_JIS は不正なバイトを外字や制御文字にして通すことがあるので、それは不採用にする
+const BROKEN_CHARS = /[\u0080-\u009f\ue000-\uf8ff\ufffd]/;
+const countOf = (text, re) => (text.match(re) || []).length;
+
+// 戻り値は { text, encoding, lossy }。文字ではないもの（NUL を含むなど）は null。
+export function decodeBytes(buf) {
+  const utf8 = (body, name) => {
+    const text = body.toString('utf8');
+    return Buffer.from(text, 'utf8').equals(body)
+      ? { text, encoding: name, lossy: false }
+      : { text, encoding: name, lossy: true };
+  };
+  const head = buf.subarray(0, 4).toString('hex');
+  if (head.startsWith('efbbbf')) return utf8(buf.subarray(3), 'UTF-8 (BOM)');
+  if (head === 'fffe0000' || head === '0000feff') return null; // UTF-32
+  if (head.startsWith('fffe') || head.startsWith('feff')) {
+    const le = head.startsWith('fffe');
+    const body = Buffer.from(buf.subarray(2, buf.length - (buf.length % 2)));
+    if (!le) body.swap16();
+    return { text: body.toString('utf16le'), encoding: le ? 'UTF-16LE' : 'UTF-16BE', lossy: buf.length % 2 === 1 };
+  }
+  if (buf.includes(0) || buf.subarray(0, 5).toString('latin1') === '%PDF-') return null;
+  const ascii = buf.every((b) => b < 0x80);
+  // ISO-2022-JP は 7 ビットだけなので UTF-8 としても通る。先に見る。
+  if (ascii && (buf.includes('\x1b$B') || buf.includes('\x1b$@'))) {
+    const text = tryDecode('iso-2022-jp', buf);
+    if (text !== null) return { text, encoding: 'ISO-2022-JP', lossy: false };
+  }
+  const asUtf8 = utf8(buf, ascii ? 'ASCII' : 'UTF-8');
+  if (!asUtf8.lossy) return asUtf8;
+  // 両方で読めたら、半角カナが少ない方（同じなら、かなが多い方）を採る
+  const found = [['shift_jis', 'Shift_JIS'], ['euc-jp', 'EUC-JP']]
+    .map(([label, encoding]) => ({ text: tryDecode(label, buf), encoding, lossy: false }))
+    .filter((c) => c.text !== null && !BROKEN_CHARS.test(c.text))
+    .sort((a, b) => countOf(a.text, /[\uff61-\uff9f]/g) - countOf(b.text, /[\uff61-\uff9f]/g)
+      || countOf(b.text, /[\u3041-\u30ff]/g) - countOf(a.text, /[\u3041-\u30ff]/g));
+  return found[0] || { text: asUtf8.text, encoding: 'UTF-8', lossy: true };
+}
+
+// 名前の中の改行などで 1 行のメッセージが崩れないようにする
+const shown = (name) => String(name).replace(/[\x00-\x1f\x7f]/g, (c) => JSON.stringify(c).slice(1, -1));
+const note = (message) => process.stderr.write(`注意: ${message}\n`);
+
+// 読み込んだバイト列を画面に出す文字列にする。出せないものは null。
+function toTexts(entry) {
+  const name = shown(entry.label);
+  const skip = (why) => {
+    note(`${name} は${why}ので表示しません。`);
+    return null;
+  };
+  if ([entry.path, entry.oldPath || entry.path].some((p) => BINARY_EXT.test(p))) return skip('画像・PDF・圧縮ファイルなどな');
+  const sides = [entry.before, entry.after].map((buf) => (buf === null ? null : decodeBytes(buf)));
+  if ((entry.before !== null && !sides[0]) || (entry.after !== null && !sides[1])) return skip('文字のファイルではない');
+  const [b, a] = sides;
+  const isPointer = (side) => !!side && side.text.startsWith('version https://git-lfs.github.com/spec/');
+  if (isPointer(b) && !isPointer(a)) return skip('変更前が Git LFS のポインタな');
+
+  if (sides.some((s) => s && s.lossy)) {
+    note(`${name} に読めないバイトがあります。U+FFFD に置き換えて表示します（その部分の違いは見えないことがあります）。`);
+  }
+  if (b && a) {
+    const same = b.encoding === a.encoding
+      || (b.encoding === 'ASCII' && !a.encoding.startsWith('UTF-16'))
+      || (a.encoding === 'ASCII' && !b.encoding.startsWith('UTF-16'));
+    if (!same) note(`${name} は文字コードが違います（${b.encoding} → ${a.encoding}）。文字として比べます。`);
+  }
+  const other = sides.find((s) => s && /JIS|EUC/.test(s.encoding));
+  if (other && !(b && a && b.encoding !== a.encoding)) note(`${name} は文字コード ${other.encoding} として読みました。`);
+
+  // 改行コードは比べない（autocrlf などで全行が違って見えるのを防ぐ）
+  const [before, after] = sides.map((s) => (s ? s.text.replace(/\r\n/g, '\n') : ''));
+  if (b && a && before === after && b.text !== a.text) note(`${name} の違いは改行コードだけです。差分には出ません。`);
+  return { label: entry.label, path: entry.path, before, after };
+}
+
+// ---- 各モードから files を作る -------------------------------------------
+// どのモードも { label, path, oldPath?, before, after, serve } を返す。
+// before / after は Buffer（その側にファイルが無ければ null）。
+// serve は画像などを探す場所で、ブラウザには渡さない。
+
+function readInput(file, what) {
+  try {
+    return fs.readFileSync(file);
+  } catch (e) {
+    throw new Error(`${what}が読めません: ${shown(file)}（${e.code || e.message}）`);
+  }
+}
+
+const isFile = (p) => {
+  try {
+    return fs.statSync(p).isFile();
+  } catch {
+    return false;
+  }
+};
+
+// まだ無い部分を含んでいてもよい realpath
+function realDeep(p) {
+  try {
+    return fs.realpathSync.native(p);
+  } catch {
+    const parent = path.dirname(p);
+    return parent === p ? p : path.join(realDeep(parent), path.basename(p));
+  }
+}
+
+const posix = (p) => p.split(path.sep).join('/');
+const isOutside = (rel) => rel === '..' || rel.startsWith('../') || path.isAbsolute(rel);
+
+// 文書の画像などを探す基準。リポジトリの中ならその根、外なら文書のフォルダ。
+function rootFor(document) {
+  const dir = realDeep(path.dirname(path.resolve(document)));
+  let existing = dir;
+  while (!fs.existsSync(existing) && path.dirname(existing) !== existing) existing = path.dirname(existing);
+  try {
+    const r = git(existing, ['rev-parse', '--show-toplevel']);
+    if (r.status === 0) {
+      const root = fs.realpathSync.native(r.stdout.toString().replace(/\r?\n$/, ''));
+      const rel = posix(path.relative(root, dir));
+      if (!isOutside(rel)) return { root, dir: rel };
+    }
+  } catch {
+    // git が無ければ文書のフォルダを基準にする
+  }
+  return { root: dir, dir: '' };
+}
+
+function serveFor(document, beforeFile) {
+  const serve = rootFor(document);
+  if (beforeFile && path.dirname(path.resolve(beforeFile)) !== path.dirname(path.resolve(document))) {
+    serve.before = rootFor(beforeFile);
+  }
+  return serve;
+}
+
 function buildFromProposed(opts) {
+  const seen = new Set();
   return opts.proposedPairs.map(({ path: targetPath, newFile }) => {
     // 対象ファイルへの書き込みは一切しない。読むだけ。
     //
@@ -250,112 +407,285 @@ function buildFromProposed(opts) {
     // ただし黙って空にしてはいけない。パスを打ち間違えただけ、あるいは相対パスの
     // 基準となるカレントディレクトリが想定と違っただけのときに、「ファイル全体が
     // 新規追加された」という事実と異なる差分がそのまま表示されてしまうため。
-    let before = '';
+    const key = realDeep(path.resolve(targetPath)).normalize('NFC');
+    if (seen.has(key)) throw new Error(`--proposed に同じファイルが二度指定されています: ${shown(targetPath)}`);
+    seen.add(key);
+    let before = null;
     if (fs.existsSync(targetPath)) {
-      before = fs.readFileSync(targetPath, 'utf8');
+      before = readInput(targetPath, '対象ファイル');
     } else {
       process.stderr.write(
         `注意: ${targetPath} が見つかりません。新規作成とみなし、変更前を空として表示します。\n` +
         `      相対パスは実行時のカレントディレクトリ（${process.cwd()}）から解決されます。\n`
       );
     }
-    const after = fs.readFileSync(newFile, 'utf8');
-    return { label: targetPath, before, after };
+    const after = readInput(newFile, '新内容ファイル');
+    return { label: targetPath, path: targetPath, before, after, serve: serveFor(targetPath) };
   });
 }
 
 function buildFromPair(opts) {
   const [beforePath, afterPath] = opts.pairArgs;
-  const before = fs.readFileSync(beforePath, 'utf8');
-  const after = fs.readFileSync(afterPath, 'utf8');
-  return [{ label: afterPath, before, after }];
+  const before = readInput(beforePath, '変更前ファイル');
+  const after = readInput(afterPath, '変更後ファイル');
+  return [{ label: afterPath, path: afterPath, oldPath: beforePath, before, after, serve: serveFor(afterPath, beforePath) }];
 }
 
 function buildFromManifest(opts) {
-  const raw = fs.readFileSync(opts.manifestFile, 'utf8');
-  const list = JSON.parse(raw);
+  const raw = readInput(opts.manifestFile, '--manifest のファイル');
+  let list;
+  try {
+    list = JSON.parse(raw.toString('utf8').replace(/^\ufeff/, ''));
+  } catch {
+    throw new Error(`--manifest の JSON が壊れています: ${shown(opts.manifestFile)}`);
+  }
   if (!Array.isArray(list)) throw new Error('--manifest の JSON はファイルの配列である必要があります');
   return list.map((entry) => {
-    const before = entry.beforeFile ? fs.readFileSync(entry.beforeFile, 'utf8') : '';
-    const after = fs.readFileSync(entry.afterFile, 'utf8');
-    return { label: entry.label, before, after };
+    if (!entry || typeof entry.label !== 'string' || typeof entry.afterFile !== 'string') {
+      throw new Error(`--manifest の各要素には label と afterFile が必要です: ${shown(opts.manifestFile)}`);
+    }
+    const before = entry.beforeFile ? readInput(entry.beforeFile, '変更前ファイル') : null;
+    const after = readInput(entry.afterFile, '変更後ファイル');
+    const document = isFile(entry.label) ? entry.label : entry.afterFile;
+    return { label: entry.label, path: entry.label, before, after, serve: serveFor(document, entry.beforeFile) };
   });
 }
 
-// git のサブコマンドは、ここでは「失敗したら空扱い／未コミット扱いにする」という
-// 想定済みの分岐でしか使わない。失敗時の stderr（git 自身が出す不安げな文言）を
-// そのまま利用者の画面に漏らさないよう、標準エラーは捨てる。
-const GIT_STDIO = ['ignore', 'pipe', 'ignore'];
-
-function gitShowOrEmpty(rev, targetPath) {
-  try {
-    return execFileSync('git', ['show', `${rev}:${targetPath}`], {
-      encoding: 'utf8',
-      stdio: GIT_STDIO,
-    });
-  } catch {
-    // 新規ファイルなど、その版に存在しないものは before を空文字にする
-    return '';
+// ---- git --------------------------------------------------------------------
+// 利用者の状態は変えない（読むコマンドだけを使い、index の更新もさせない）。
+// パスは文字どおりに扱う（* や : で始まる名前があるため）。
+function git(cwd, args, input) {
+  const r = spawnSync('git', args, {
+    cwd,
+    input,
+    maxBuffer: Infinity,
+    env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_LITERAL_PATHSPECS: '1' },
+  });
+  if (r.error) {
+    throw new Error(r.error.code === 'ENOENT' ? 'git が見つかりません' : `git を実行できませんでした（${r.error.code}）`);
   }
+  return r;
 }
 
-function gitHasUncommittedChange(rev, targetPath) {
-  // 追跡外（新規）ファイルは常に「未コミットの変更」扱い
-  try {
-    const tracked = execFileSync('git', ['ls-files', '--error-unmatch', '--', targetPath], {
-      encoding: 'utf8',
-      stdio: GIT_STDIO,
-    });
-    if (!tracked.trim()) return true;
-  } catch {
-    return true;
+const firstLine = (buf) => buf.toString('utf8').trim().split('\n')[0];
+
+function gitOut(cwd, args, what, input) {
+  const r = git(cwd, args, input);
+  if (r.status !== 0) {
+    throw new Error(`git ${args[0]} に失敗しました${what ? `（${shown(what)}）` : ''}: ${firstLine(r.stderr) || `終了コード ${r.status}`}`);
   }
-  try {
-    execFileSync('git', ['diff', '--quiet', rev, '--', targetPath], { stdio: GIT_STDIO });
-    return false; // 差分なし
-  } catch {
-    return true; // diff --quiet は差分があると非 0 で終わる
-  }
+  return r.stdout;
 }
 
-function listChangedPaths(rev) {
-  const changed = execFileSync('git', ['diff', '--name-only', rev, '--'], { encoding: 'utf8' })
-    .split('\n')
-    .map((s) => s.trim())
-    .filter(Boolean);
-  const untracked = execFileSync('git', ['ls-files', '--others', '--exclude-standard'], {
-    encoding: 'utf8',
-  })
-    .split('\n')
-    .map((s) => s.trim())
-    .filter(Boolean);
-  return Array.from(new Set([...changed, ...untracked]));
+const zList = (buf) => buf.toString('utf8').split('\0').filter(Boolean);
+
+// その版にあるファイル（パス → mode と blob の id）
+function readTree(top, sha) {
+  return new Map(zList(gitOut(top, ['ls-tree', '-r', '-z', '--full-tree', sha])).map((item) => {
+    const tab = item.indexOf('\t');
+    const [mode, , oid] = item.slice(0, tab).split(' ');
+    return [item.slice(tab + 1), { mode, oid }];
+  }));
+}
+
+// rev から作業ツリーまでの変更（新しいパス → { path, oldPath, status, gitlink }）
+function readChanges(top, sha, untracked) {
+  const changes = new Map();
+  const diff = git(top, ['diff', '--raw', '-z', '-M', '--no-abbrev', '--no-ext-diff', sha, '--']);
+  if (diff.status !== 0) throw new Error(`git diff に失敗しました: ${firstLine(diff.stderr)}`);
+  if (/rename detection/.test(diff.stderr)) note('ファイルが多いため、git が名前の変更の一部を追えません（削除と新規になります）。');
+  const items = zList(diff.stdout);
+  for (let i = 0; i < items.length;) {
+    const [oldMode, newMode, , , code] = items[i].slice(1).split(' ');
+    const renamed = code[0] === 'R';
+    const oldPath = items[i + 1];
+    const filePath = items[i + (renamed ? 2 : 1)];
+    i += renamed ? 3 : 2;
+    if (code[0] === 'U' && changes.has(filePath)) continue;
+    changes.set(filePath, { path: filePath, oldPath, status: code[0], gitlink: oldMode === '160000' || newMode === '160000' });
+  }
+  for (const name of untracked) {
+    // 末尾が / のものは、中にある別のリポジトリ
+    const filePath = name.replace(/\/$/, '');
+    if (!changes.has(filePath)) changes.set(filePath, { path: filePath, oldPath: filePath, status: '?', gitlink: name !== filePath });
+  }
+  return changes;
+}
+
+// 作業ツリーの中身。ファイルが無ければ null。読めないときは止まる（削除と見せないため）。
+// シンボリックリンクは、git が持っているのと同じくリンク先の文字列にする。
+function readWork(top, rel) {
+  const parts = rel.split('/');
+  let p = top;
+  try {
+    for (let i = 0; i < parts.length; i += 1) {
+      p = path.join(p, parts[i]);
+      const st = fs.lstatSync(p);
+      if (st.isSymbolicLink()) {
+        // 途中がリンクなら、その先は同じファイルではない
+        return i === parts.length - 1 ? { link: true, data: Buffer.from(fs.readlinkSync(p)) } : null;
+      }
+      if (i === parts.length - 1) return st.isFile() ? { link: false, data: fs.readFileSync(p) } : null;
+    }
+  } catch (e) {
+    if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return null;
+    throw new Error(`作業ツリーのファイルが読めません: ${shown(rel)}（${e.code}）`);
+  }
+  return null;
+}
+
+// --rev（省略時は HEAD）をコミットの id にする。コミットがまだ無ければ空のツリー。
+function resolveRev(top, rev, explicit) {
+  if (!rev.startsWith('-')) {
+    const r = git(top, ['rev-parse', '--verify', '--quiet', `${rev}^{commit}`]);
+    if (r.status === 0) return { sha: r.stdout.toString().trim(), unborn: false };
+    if (!explicit && git(top, ['symbolic-ref', '-q', 'HEAD']).status === 0) {
+      note('コミットがまだありません。すべて新規として表示します。');
+      return { sha: gitOut(top, ['hash-object', '-t', 'tree', '--stdin'], '', '').toString().trim(), unborn: true };
+    }
+  }
+  throw new Error(`--rev がコミットを指していません: ${shown(rev)}`);
+}
+
+// 指定されたパスを、git が使う「根からの名前」にする
+function toRepoPath(top, given, known) {
+  const abs = path.resolve(fs.realpathSync.native(process.cwd()), given);
+  let rel = posix(path.relative(top, abs));
+  if (known.has(rel)) return rel;
+  // 途中のリンク、大文字小文字の違いを実際の名前にそろえる。末尾のリンクはたどらない。
+  let isLink = false;
+  try {
+    isLink = fs.lstatSync(abs).isSymbolicLink();
+  } catch {
+    // 無いファイル
+  }
+  const real = isLink ? path.join(realDeep(path.dirname(abs)), path.basename(abs)) : realDeep(abs);
+  rel = posix(path.relative(top, real));
+  if (isOutside(rel)) throw new Error(`リポジトリの外のパスです: ${shown(given)}`);
+  if (known.has(rel)) return rel;
+  // Unicode の正規化（NFC / NFD）の違い
+  const wanted = rel.normalize('NFC');
+  for (const name of known) if (name.normalize('NFC') === wanted) return name;
+  return rel;
 }
 
 function buildFromGit(opts) {
-  const rev = opts.gitRev;
-  const targets = opts.gitPaths.length > 0 ? opts.gitPaths : listChangedPaths(rev);
+  const found = git(process.cwd(), ['rev-parse', '--show-toplevel']);
+  if (found.status !== 0) throw new Error(`--git は git リポジトリの中で実行してください: ${firstLine(found.stderr)}`);
+  const top = fs.realpathSync.native(found.stdout.toString().replace(/\r?\n$/, ''));
+  const { sha, unborn } = resolveRev(top, opts.gitRev, opts.gitRevExplicit);
+  const revName = shown(opts.gitRev);
 
+  const tree = readTree(top, sha);
+  const indexed = new Set();
+  const skipped = new Set(); // sparse-checkout で作業ツリーに出していないもの
+  const assumed = []; // assume-unchanged。git diff は変更を報告しない
+  let conflicted = false;
+  for (const item of zList(gitOut(top, ['ls-files', '-z', '-v', '--cached']))) {
+    const name = item.slice(2);
+    indexed.add(name);
+    if (item[0] === 'S' || item[0] === 's') skipped.add(name);
+    else if (item[0] !== item[0].toUpperCase()) assumed.push(name);
+    if (item[0] === 'M' || item[0] === 'm') conflicted = true;
+  }
+  const changes = readChanges(top, sha, zList(gitOut(top, ['ls-files', '-z', '--others', '--exclude-standard'])));
+
+  let selected = Array.from(changes.values());
+  if (opts.gitPaths.length === 0 && assumed.length > 0) {
+    note(`assume-unchanged のファイルは変更があっても一覧に出ません。パスで指定してください: ${assumed.map(shown).join(', ')}`);
+  }
+  if (opts.gitPaths.length > 0) {
+    const known = new Set(['']);
+    for (const name of [...tree.keys(), ...indexed, ...changes.keys()]) {
+      for (let n = name; n && !known.has(n); n = n.slice(0, Math.max(n.lastIndexOf('/'), 0))) known.add(n);
+    }
+    const picked = new Map();
+    for (const given of opts.gitPaths) {
+      const rel = toRepoPath(top, given, known);
+      const parts = rel.split('/');
+      for (let i = 1; i < parts.length; i += 1) {
+        const dir = parts.slice(0, i).join('/');
+        if ((tree.get(dir) || {}).mode === '160000' || fs.existsSync(path.join(top, dir, '.git'))) {
+          throw new Error(`サブモジュールか別のリポジトリの中です。そのフォルダで実行してください: ${shown(given)}`);
+        }
+      }
+      // ファイルでもフォルダでも、名前そのものと配下の変更を拾う
+      const under = (name) => rel === '' || name === rel || name.startsWith(`${rel}/`);
+      const matches = selected.filter((c) => under(c.path) || under(c.oldPath));
+      if (matches.length === 0) {
+        let stat = null;
+        try {
+          stat = fs.lstatSync(path.join(top, rel));
+        } catch {
+          // 作業ツリーに無い
+        }
+        if (stat && !stat.isDirectory()) {
+          matches.push({ path: rel, oldPath: rel, status: null, gitlink: false });
+        } else if (tree.has(rel) && !stat) {
+          throw new Error(`作業ツリーにありません（sparse-checkout などで外れています）: ${shown(given)}`);
+        } else if (stat || known.has(rel)) {
+          if ((tree.get(rel) || indexed.has(rel)) && !stat) throw new Error(`作業ツリーにも ${revName} にも無いパスです: ${shown(given)}`);
+          note(`${shown(given)} に表示する変更はありません。`);
+        } else {
+          throw new Error(`作業ツリーにも ${revName} にも無いパスです: ${shown(given)}`);
+        }
+      }
+      for (const c of matches) picked.set(c.path, c);
+    }
+    selected = Array.from(picked.values());
+  }
+
+  if (conflicted) note('競合が解決されていないファイルがあります（マージなどの途中です）。取り込み中の内容も差分に含まれます。');
+  const entries = [];
+  for (const change of selected) {
+    const { path: filePath, status } = change;
+    const oldPath = status === 'R' ? change.oldPath : filePath;
+    const label = oldPath === filePath ? filePath : `${oldPath} → ${filePath}`;
+    const old = tree.get(oldPath);
+    if (change.gitlink || (old && old.mode === '160000')) {
+      note(`サブモジュールまたは別のリポジトリは表示しません: ${shown(filePath)}`);
+      continue;
+    }
+    const work = readWork(top, filePath);
+    if (!work && skipped.has(filePath)) {
+      note(`${shown(filePath)} は sparse-checkout で作業ツリーに無いので表示しません。`);
+      continue;
+    }
+    if (!old && !work) continue;
+    if (!old && status === null) note(`${shown(filePath)} は ${revName} に無いので、全体を追加として表示します。`);
+    const before = old ? gitOut(top, ['cat-file', 'blob', old.oid], oldPath) : null;
+    const oldIsLink = !!old && old.mode === '120000';
+    const isLink = oldIsLink || !!(work && work.link);
+    if (isLink) {
+      const changedKind = old && work && oldIsLink !== work.link;
+      note(`${shown(label)} はシンボリックリンク${changedKind ? 'と普通のファイルが入れ替わっています' : 'です'}。リンクの側はリンク先の名前を比べます。`);
+    }
+    const dir = path.posix.dirname(filePath);
+    entries.push({
+      label,
+      path: filePath,
+      oldPath,
+      isLink,
+      before,
+      after: work ? work.data : null,
+      serve: { root: top, dir: dir === '.' ? '' : dir, rev: sha },
+    });
+  }
   // --rev を省略した（＝ HEAD 比較の）とき、対象ファイルに未コミットの変更が
   // あるなら、「作業前からの変更も混ざっているかもしれない」と一度だけ知らせる。
   // 誰がいつ入れた変更かはここでは区別できないので、可能性の指摘にとどめる。
-  if (!opts.gitRevExplicit) {
-    const anyUncommitted = targets.some((p) => gitHasUncommittedChange(rev, p));
-    if (anyUncommitted) {
-      process.stderr.write(
-        '警告: 対象ファイルには未コミットの変更があります。作業前からの変更も差分に含まれている可能性があります。\n'
-      );
-    }
+  if (!opts.gitRevExplicit && !unborn && selected.some((c) => c.status !== null || !indexed.has(c.path))) {
+    process.stderr.write(
+      '警告: 対象ファイルには未コミットの変更があります。作業前からの変更も差分に含まれている可能性があります。\n'
+    );
   }
 
-  return targets.map((targetPath) => {
-    const before = gitShowOrEmpty(rev, targetPath);
-    const after = readFileOrEmpty(targetPath);
-    return { label: targetPath, before, after };
-  });
+  return entries;
 }
 
 export function buildFiles(opts) {
+  if (opts.modes.size > 1) throw new Error('--proposed / --git / --pair / --manifest はどれか 1 つだけ指定してください');
+  if (opts.gitRevExplicit && opts.mode !== 'git') throw new Error('--rev は --git と一緒に指定してください');
   let raw;
   if (opts.mode === 'proposed') raw = buildFromProposed(opts);
   else if (opts.mode === 'pair') raw = buildFromPair(opts);
@@ -363,16 +693,27 @@ export function buildFiles(opts) {
   else if (opts.mode === 'git') raw = buildFromGit(opts);
   else throw new Error('モードを 1 つ指定してください（--proposed / --git / --pair / --manifest）');
 
-  return raw.map((entry) => resolveFile(entry, opts.view));
+  const files = [];
+  for (const entry of raw) {
+    const texts = toTexts(entry);
+    if (!texts) continue;
+    const forced = entry.isLink && (!opts.view || opts.view === 'auto') ? 'text' : opts.view;
+    files.push({ ...resolveFile(texts, forced), serve: entry.serve });
+  }
+  return files;
 }
 
 // ---- 空きポート -----------------------------------------------------------
+// --port を指定されたときも、先に空いていることを確かめる。
 function pickPort(explicitPort) {
-  if (explicitPort) return Promise.resolve(explicitPort);
   return new Promise((resolve, reject) => {
     const probe = http.createServer();
-    probe.on('error', reject);
-    probe.listen(0, '127.0.0.1', () => {
+    probe.on('error', (e) => {
+      reject(new Error(e.code === 'EADDRINUSE'
+        ? `ポート ${explicitPort} はすでに使われています。別の番号にするか --port を外してください。`
+        : `ポートを確保できません（${e.code}）`));
+    });
+    probe.listen(explicitPort || 0, '127.0.0.1', () => {
       const { port } = probe.address();
       probe.close(() => resolve(port));
     });
@@ -383,19 +724,26 @@ function pickPort(explicitPort) {
 // 切り離した子プロセスは spawn した直後にはまだ bind していない。ここを待たずに
 // URL を出してブラウザを開くと、接続を拒否されて空のタブになる（実測で 1 回目が
 // ECONNREFUSED、400ms 後に 200）。待ち受けが始まったことを確かめてから先へ進む。
-// トークンを付けずに叩けば 403 が返るので、中身を取らずに生死だけ確かめられる。
-function waitForServer(port, timeoutMs) {
+// 別のサーバの返事を自分のものと取り違えないよう、トークン付きの /alive が
+// 目印のヘッダと一緒に 204 を返したときだけ成功とする。
+function waitForServer(port, token, child, timeoutMs) {
   const deadline = Date.now() + timeoutMs;
+  let exited = false;
+  child.on('exit', () => { exited = true; });
+  child.on('error', () => { exited = true; });
   return new Promise((resolve) => {
+    const retry = () => {
+      if (exited) resolve('exited');
+      else if (Date.now() >= deadline) resolve('timeout');
+      else setTimeout(attempt, 60);
+    };
     const attempt = () => {
-      const req = http.get({ host: '127.0.0.1', port: port, path: '/payload.json' }, (res) => {
+      const req = http.get({ host: '127.0.0.1', port: port, path: `/alive?token=${token}`, agent: false }, (res) => {
         res.resume();
-        resolve(true);
+        if (res.statusCode === 204 && res.headers['x-richdiff'] === '1') resolve('ok');
+        else retry();
       });
-      req.on('error', () => {
-        if (Date.now() >= deadline) { resolve(false); return; }
-        setTimeout(attempt, 60);
-      });
+      req.on('error', retry);
       req.setTimeout(1000, () => req.destroy());
     };
     attempt();
@@ -422,16 +770,93 @@ function openBrowser(url) {
   }
 }
 
+// ---- 文書の画像・CSS・フォント ---------------------------------------------
+// ここに無い拡張子は返さない。
+const ASSET_TYPES = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.avif': 'image/avif',
+  '.svg': 'image/svg+xml',
+  '.bmp': 'image/bmp',
+  '.ico': 'image/x-icon',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
+  '.ttf': 'font/ttf',
+  '.otf': 'font/otf',
+};
+const assetType = (name) => ASSET_TYPES[path.extname(name).toLowerCase()];
+// 文書のリンクなどから直接開かれた SVG が、このツールのページとして動いて差分を読まないようにする。
+// 画像・CSS・フォントとして使われるときには効かない。
+const ASSET_POLICY = "sandbox; default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:";
+const hasDotSegment = (rel) => rel.split('/').some((s) => s.startsWith('.'));
+
+// URL の 1 区切りをファイル名にする。抜け道になるものは null。
+function decodeSegment(segment) {
+  let name;
+  try {
+    name = decodeURIComponent(segment);
+  } catch {
+    return null;
+  }
+  return !name || name.startsWith('.') || /[/\\\0]|%[0-9a-f]{2}/i.test(name) ? null : name;
+}
+
+// root の中のファイルを読む。無ければ undefined、返してはいけないものは null。
+function readAsset(root, rel) {
+  try {
+    const rootReal = fs.realpathSync.native(root);
+    const real = fs.realpathSync.native(path.join(rootReal, rel));
+    // リンクをたどった先でも、根の中・. で始まらない・許した拡張子であること
+    const inside = path.relative(rootReal, real);
+    if (path.isAbsolute(inside) || hasDotSegment(posix(inside)) || !assetType(real) || !fs.statSync(real).isFile()) return null;
+    return fs.readFileSync(real);
+  } catch (e) {
+    return e.code === 'ENOENT' ? undefined : null;
+  }
+}
+
+// 作業ツリーから消えたファイルを版から取る
+function readAssetAtRev(root, rev, rel) {
+  try {
+    for (const name of new Set([rel, rel.normalize('NFC')])) {
+      const [item] = zList(gitOut(root, ['ls-tree', '-z', rev, '--', name]));
+      const m = /^100(?:644|755) blob ([0-9a-f]+)\t/.exec(item || '');
+      if (m) return gitOut(root, ['cat-file', 'blob', m[1]]);
+    }
+  } catch {
+    // 読めなければ無いものとする
+  }
+  return undefined;
+}
+
+function findAsset(serve, rel) {
+  let data = readAsset(serve.root, rel);
+  if (data === undefined && serve.rev) data = readAssetAtRev(serve.root, serve.rev, rel);
+  if (data === undefined && serve.before) {
+    // 変更後の側に無ければ、変更前のファイルから見て同じ位置を探す
+    const fromDocument = path.posix.relative(`/${serve.dir}`, `/${rel}`);
+    const other = path.posix.join(serve.before.dir, fromDocument);
+    if (!hasDotSegment(other)) data = readAsset(serve.before.root, other);
+  }
+  return data;
+}
+
 // ---- サーバ本体（切り離された子プロセスで動く側） --------------------------
 function runServer(opts) {
   const selfPath = fileURLToPath(import.meta.url);
   const webIndexPath = path.join(path.dirname(selfPath), '..', 'web', 'index.html');
 
-  let payloadJson;
+  let payload = { files: [], serve: [] };
   try {
-    payloadJson = fs.readFileSync(opts.payloadFile, 'utf8');
+    payload = JSON.parse(fs.readFileSync(opts.payloadFile, 'utf8'));
   } catch {
-    payloadJson = JSON.stringify({ files: [] });
+    // 空のまま動かす
   }
   // 読み終わったら一時ファイルは不要なので消す
   try {
@@ -439,59 +864,96 @@ function runServer(opts) {
   } catch {
     // 消せなくても致命的ではない
   }
+  // ブラウザに渡すのは files だけ（serve にはこの端末の絶対パスがある）
+  const payloadJson = JSON.stringify({ files: payload.files });
 
-  let idleTimer = null;
-  const armIdleTimer = () => {
-    if (idleTimer) clearTimeout(idleTimer);
-    idleTimer = setTimeout(() => {
-      server.close(() => process.exit(0));
-    }, opts.serverTimeoutSec * 1000);
+  const tokenOk = (t) => typeof t === 'string' && t.length > 0 && t === opts.token;
+  const hosts = [`127.0.0.1:${opts.port}`, `localhost:${opts.port}`];
+  if (opts.port === 80) hosts.push('127.0.0.1', 'localhost');
+
+  // 無操作の時間は刻みごとに足す。スリープで飛んだ時間は 1 刻み分しか数えない。
+  const limitMs = opts.serverTimeoutSec * 1000;
+  const tickMs = Math.max(100, Math.min(60000, limitMs / 10));
+  let idleMs = 0;
+  let lastTick = Date.now();
+  let timer = null;
+
+  const reply = (res, status, headers, body) => {
+    res.writeHead(status, { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers });
+    res.end(body);
+  };
+  const text = (res, status, message) => reply(res, status, { 'Content-Type': 'text/plain; charset=utf-8' }, message);
+  const page = (res) => {
+    fs.readFile(webIndexPath, (err, data) => {
+      if (err) text(res, 500, 'index.html を読み込めませんでした');
+      else reply(res, 200, { 'Content-Type': 'text/html; charset=utf-8' }, data);
+    });
+  };
+
+  const handle = (req, res) => {
+    if (!hosts.includes(String(req.headers.host).toLowerCase())) return text(res, 403, '403 Forbidden');
+    idleMs = 0;
+    lastTick = Date.now();
+    if (req.method !== 'GET' && req.method !== 'HEAD') return text(res, 405, 'Method Not Allowed');
+
+    // URL クラスは .. や %2e%2e を畳んでしまうので、パスは届いたまま調べる
+    const q = req.url.indexOf('?');
+    const rawPath = q < 0 ? req.url : req.url.slice(0, q);
+    const token = new URLSearchParams(q < 0 ? '' : req.url.slice(q + 1)).get('token');
+
+    if (rawPath === '/') return page(res);
+    if (rawPath === '/payload.json') {
+      if (!tokenOk(token)) return text(res, 403, '403 Forbidden');
+      return reply(res, 200, { 'Content-Type': 'application/json; charset=utf-8' }, payloadJson);
+    }
+    if (rawPath === '/alive') {
+      if (!tokenOk(token)) return text(res, 403, '403 Forbidden');
+      return reply(res, 204, { 'X-Richdiff': '1' });
+    }
+
+    const [, pathToken, index, ...rest] = rawPath.split('/');
+    const serve = tokenOk(pathToken) && /^(0|[1-9]\d*)$/.test(index) ? payload.serve[Number(index)] : null;
+    if (!serve || rest.length === 0) return text(res, 404, 'Not Found');
+    if (rawPath.endsWith('/')) return page(res);
+
+    const names = rest.map(decodeSegment);
+    if (names.includes(null)) return text(res, 404, 'Not Found');
+    const rel = names.join('/');
+    const type = assetType(rel);
+    const data = type ? findAsset(serve, rel) : null;
+    if (!data) return text(res, 404, 'Not Found');
+    // 文書は出どころを持たない frame で表示するので、フォントだけは CORS を許す
+    const cors = type.startsWith('font/') ? { 'Access-Control-Allow-Origin': '*' } : {};
+    return reply(res, 200, { 'Content-Type': type, 'Content-Security-Policy': ASSET_POLICY, ...cors }, data);
   };
 
   const server = http.createServer((req, res) => {
-    armIdleTimer();
-    let u;
     try {
-      u = new URL(req.url, 'http://127.0.0.1');
+      handle(req, res);
     } catch {
-      res.writeHead(400);
-      res.end('Bad Request');
-      return;
+      res.destroy();
     }
-
-    if (u.pathname === '/') {
-      fs.readFile(webIndexPath, (err, data) => {
-        if (err) {
-          res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
-          res.end('index.html を読み込めませんでした');
-          return;
-        }
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-        res.end(data);
-      });
-      return;
-    }
-
-    if (u.pathname === '/payload.json') {
-      const t = u.searchParams.get('token');
-      if (t !== opts.token) {
-        res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
-        res.end('403 Forbidden');
-        return;
-      }
-      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(payloadJson);
-      return;
-    }
-
-    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end('Not Found');
   });
+  server.on('error', () => process.exit(1));
+
+  const stop = () => {
+    clearInterval(timer);
+    server.close(() => process.exit(0));
+    // keep-alive の接続が残っていても終わる
+    if (server.closeAllConnections) server.closeAllConnections();
+    setTimeout(() => process.exit(0), 1000);
+  };
 
   // 127.0.0.1 だけに bind する。0.0.0.0 にすると同じ Wi-Fi の他人からも
   // 仕様書の中身が読めてしまうため。
   server.listen(opts.port, '127.0.0.1', () => {
-    armIdleTimer();
+    lastTick = Date.now();
+    timer = setInterval(() => {
+      const now = Date.now();
+      idleMs += Math.min(now - lastTick, tickMs);
+      lastTick = now;
+      if (idleMs >= limitMs) stop();
+    }, tickMs);
   });
 }
 
@@ -522,7 +984,7 @@ async function main(argv) {
 
   const files = buildFiles(opts);
   if (files.length === 0) {
-    process.stderr.write('差分の対象ファイルがありません。\n');
+    process.stderr.write('表示できる差分の対象ファイルがありません。\n');
     process.exitCode = 1;
     return;
   }
@@ -533,7 +995,16 @@ async function main(argv) {
   const payloadPath = path.join(os.tmpdir(), `richdiff-payload-${token}.json`);
   // 一時ディレクトリは他の利用者からも見える。サーバが読んだ直後に消しているとはいえ、
   // その一瞬のあいだ文書の中身が置かれるので、自分だけが読める権限で書く。
-  fs.writeFileSync(payloadPath, JSON.stringify({ files }), { encoding: 'utf8', mode: 0o600 });
+  // at は文書のフォルダにあたる URL のパス。相対パスの画像などはここを基準に解決される。
+  const at = files.map(({ serve }, i) => {
+    const folder = serve.dir ? `${serve.dir.split('/').map(encodeURIComponent).join('/')}/` : '';
+    return `/${token}/${i}/${folder}`;
+  });
+  const payload = {
+    files: files.map(({ serve, ...file }, i) => ({ ...file, at: at[i] })),
+    serve: files.map((file) => file.serve),
+  };
+  fs.writeFileSync(payloadPath, JSON.stringify(payload), { encoding: 'utf8', mode: 0o600 });
 
   const selfPath = fileURLToPath(import.meta.url);
   const child = spawn(
@@ -558,13 +1029,17 @@ async function main(argv) {
 
   // ただし「待ち受けが始まったこと」だけは確かめる。ここを飛ばすと、開いた
   // ブラウザのほうが先に着いて接続を拒否され、空のタブが出る。
-  if (!(await waitForServer(port, 8000))) {
-    process.stderr.write('サーバの待ち受けを確認できませんでした。時間をおいて試してください。\n');
+  const state = await waitForServer(port, token, child, 8000);
+  if (state !== 'ok') {
+    if (state === 'timeout') child.kill();
+    process.stderr.write(state === 'exited'
+      ? `サーバを起動できませんでした（ポート ${port} が使えないことがあります）。\n`
+      : 'サーバの待ち受けを確認できませんでした。時間をおいて試してください。\n');
     process.exitCode = 1;
     return;
   }
 
-  const url = `http://127.0.0.1:${port}/?token=${token}`;
+  const url = `http://127.0.0.1:${port}${at[0]}?token=${token}`;
   if (!opts.noOpen) {
     openBrowser(url);
   }
