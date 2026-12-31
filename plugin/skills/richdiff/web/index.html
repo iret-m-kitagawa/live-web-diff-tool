@@ -214,9 +214,12 @@
     /* Every other row has a ground of its own. It says nothing about a change, so it is as faint on a row with one. */
     .rich-diff-viewer table.md-holds tr:not(.md-rest):nth-child(2n) { background-color: color-mix(in srgb, var(--color-canvas-subtle) 36%, transparent); }
     .rich-diff-viewer :is(ins[data-diff], del[data-diff]) { background: none; text-decoration: none; }
-    .rich-diff-viewer :is(ins[data-diff], del[data-diff], [data-diff-block], [data-diff-moved], [data-diff-attr]:not(ul, ol, details)) * { color: inherit; }
-    .rich-diff-viewer :is(ins[data-diff], [data-diff-block="ins"], [data-diff-moved], [data-diff-attr]:not(ul, ol, details)) { color: var(--came); }
-    .rich-diff-viewer :is(del[data-diff], [data-diff-block="del"]), .rich-diff-viewer .md-split-left :is([data-diff-moved], [data-diff-attr]:not(ul, ol, details)) { color: var(--went); }
+    .rich-diff-viewer :is(ins[data-diff], del[data-diff], [data-diff-block], [data-diff-attr]:not(ul, ol, details)) * { color: inherit; }
+    .rich-diff-viewer :is(ins[data-diff], [data-diff-block="ins"], [data-diff-attr]:not(ul, ol, details)) { color: var(--came); }
+    .rich-diff-viewer :is(del[data-diff], [data-diff-block="del"]), .rich-diff-viewer :is(.md-split-left, [data-diff-block="del"]) [data-diff-attr]:not(ul, ol, details) { color: var(--went); }
+    /* What only stands somewhere else now is paler than what was changed about it (settleMoves). */
+    .rich-diff-viewer [data-diff-moved][data-diff-block] { color: color-mix(in srgb, var(--came) 60%, var(--color-canvas-default)); }
+    .rich-diff-viewer [data-diff-moved][data-diff-block="del"] { color: color-mix(in srgb, var(--went) 60%, var(--color-canvas-default)); }
     /* What a list or a folded part changed about itself is its numbering, or being open. */
     .rich-diff-viewer :is(ul, ol)[data-diff-attr] > li::marker, .rich-diff-viewer details[data-diff-attr] > summary { color: var(--came); }
     .rich-diff-viewer .md-split-left :is(ul, ol)[data-diff-attr] > li::marker, .rich-diff-viewer .md-split-left details[data-diff-attr] > summary { color: var(--went); }
@@ -230,6 +233,11 @@
       background-color: currentcolor;
       mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 13 13'%3E%3Cpath d='M3.2 6.8l2.3 2.3 4.4-5' fill='none' stroke='%23000' stroke-width='1.8'/%3E%3C/svg%3E") center / 13px 13px no-repeat border-box exclude, linear-gradient(#000 0 0) border-box;
     }
+    /* What changed and is not on the page, said beside it (mdTellUnseen): not a part of the text. */
+    .rich-diff-viewer [data-md-note] { font-size: .85em; overflow-wrap: anywhere; user-select: none; }
+    .rich-diff-viewer [data-md-note="below"] { display: block; }
+    .rich-diff-viewer pre > [data-md-note] { float: right; position: sticky; right: 0; height: 0; }
+    .rich-diff-viewer pre > [data-md-note] > * { display: inline-block; background: var(--color-canvas-subtle); padding-inline-start: .8em; }
     /* A line break has no colour to take, and neither has a picture. */
     .rich-diff-viewer [data-diff-br]::before { content: "\21B5"; padding: 0 .15em; font-size: .85em; }
     .md-pic { position: relative; display: inline-block; max-width: 100%; }
@@ -1331,11 +1339,12 @@
     }
     function dropBare(doc){
       doc.querySelectorAll('[' + BARE + ']').forEach((p) => {
-        const kind = p.getAttribute('data-diff-block'), told = ['data-diff-attr', 'data-diff-moved'].filter((n) => p.hasAttribute(n));
+        const kind = p.getAttribute('data-diff-block'), keep = ['data-diff-attr', 'data-sync-more'].filter((k) => p.hasAttribute(k));
         const nodes = Array.from(p.childNodes);
-        if (!kind && !told.length){ p.replaceWith(...nodes); return; }
+        if (!kind && !keep.length){ p.replaceWith(...nodes); return; }
         const m = kind ? makeMark(doc, kind, false) : doc.createElement('span');
-        if (!kind){ m.setAttribute('data-diff-wrap', ''); told.forEach((n) => m.setAttribute(n, p.getAttribute(n))); }
+        if (!kind) m.setAttribute('data-diff-wrap', '');
+        keep.forEach((k) => { if (!kind || k !== 'data-diff-attr') m.setAttribute(k, p.getAttribute(k)); });
         m.append(...nodes);
         p.replaceWith(m);
       });
@@ -1405,8 +1414,8 @@
       walk(root);
       return R;
     }
-    // A break between two paragraphs (mdOneParagraph) is not a line break.
-    const nameOf = (el) => el.localName === 'br' && el.hasAttribute('data-md-para') ? 'para' : el.localName;
+    // A break between two paragraphs (oneParagraph) is not a line break.
+    const nameOf = (el) => el.localName === 'br' && el.hasAttribute(PARA) ? 'para' : el.localName;
     function runTokens(R, pre){
       const out = [];
       let at = 0;
@@ -2145,6 +2154,7 @@
       const setPairMark = (o, n, was, names, ch) => {
         [n, was].forEach((el) => { setAttrMark(el, names); markGeometry(el, names, ch.om.get('style'), n.getAttribute('style')); });
         n.setAttribute('data-diff-attr-old', oldValuesOf(ch));
+        if (leftTwins) leftTwins.set(n, was);
         formats++;
       };
       let formats = 0;
@@ -2269,6 +2279,7 @@
       return false;
     }
 
+    let leftTwins = null; // Map: an element of a run that is shown twice -> its copy for the before pane
     let swappedUnits = null; // Set of the elements whose old content reaches the before pane as a whole
     // In the before pane, show `olds` in place of what stands from `from` up to `to`.
     function swapForLeft(parent, from, to, olds, link){
@@ -2282,16 +2293,6 @@
       const id = leftRuns.push({ nodes: nodes, pairs: link || [] }) - 1;
       parent.insertBefore(doc.createComment(RUN_MARK + id), from);
       parent.insertBefore(doc.createComment('/' + RUN_MARK + id), to);
-    }
-    // An element that moved and changed is compared with its counterpart, so the merged
-    // document holds it once, where the after document has it. The before pane has to draw
-    // it where the before document does: `slot` marks that place.
-    const MOVE_MARK = 'move:';
-    let moves = 0;
-    function markMoved(newEl, parent, before){
-      const id = String(++moves);
-      newEl.setAttribute('data-diff-moved', id);
-      parent.insertBefore(newEl.ownerDocument.createComment(RUN_MARK + MOVE_MARK + id), before);
     }
     // Keep the old content of an element, marks included, for the before pane.
     function stashRun(oldEl, newEl, copy, link){
@@ -2420,7 +2421,7 @@
       'data-diff', 'data-diff-block', 'data-diff-row', 'data-diff-attr', 'data-diff-pad',
       'data-diff-old-id', 'data-diff-attr-old', 'data-diff-old-tag', 'data-diff-wrap', 'data-diff-br',
       'data-diff-value', 'data-diff-old-value', 'data-diff-moved', 'data-diff-merged', 'data-diff-geo',
-      'data-diff-gap', 'data-diff-whole', 'data-diff-paint', 'data-diff-hide'
+      'data-diff-gap', 'data-diff-whole', 'data-diff-paint', 'data-diff-hide', 'data-diff-para'
     ]);
 
     function attrMap(el){
@@ -3198,6 +3199,7 @@
     function insertDeletedChild(newParent, oldKid, beforeNode, tally){
       if (beforeNode && oldTwins.has(beforeNode)) beforeNode = oldTwins.get(beforeNode);
       const clone = newParent.ownerDocument.importNode(oldKid, true);
+      goneFrom.set(clone, oldKid);
       if (swappedUnits) swappedUnits.add(oldKid);
       markDeleted(clone, tally);
       // oldKid is an element from the old document, so closest('table') returns the old table
@@ -3256,15 +3258,6 @@
     function resolveGroups(newParent, groups, tally, depth){
       const pairedDel = new Map(), usedIns = new Set();
       const key = (g, k) => g + ':' + k;
-      const settle = (list) => {
-        list.sort((x, y) => y.sc - x.sc);
-        for (const c of list){
-          if (pairedDel.has(key(c.gi, c.a)) || usedIns.has(key(c.gj, c.b))) continue;
-          const oldEl = groups[c.gi].del[c.a], newEl2 = groups[c.gj].ins[c.b];
-          pairedDel.set(key(c.gi, c.a), newEl2); usedIns.add(key(c.gj, c.b));
-          diffNode(oldEl, newEl2, tally, depth + 1);
-        }
-      };
 
       // 1) Within each run, the best pairs that never cross. The threshold varies with how
       //    easily a mismatch could happen.
@@ -3307,9 +3300,8 @@
       // 2) Next, elements that "moved and also changed content" across
       //    runs. Wrongly linking these would collapse two different things
       //    into one, so this is limited strictly to cases where identity
-      //    text like a heading matches exactly. Don't pair them when the
-      //    content is also identical (a pure move needs to stay a
-      //    deletion + addition, or the fact that it moved becomes invisible).
+      //    text like a heading matches exactly. They stay a deletion here and an
+      //    addition there; settleMoves says what became of one on its way to the other.
       const far = [], named = new Map();
       if (groups.length > 1) groups.forEach((h, gj) => h.ins.forEach((el, b) => {
         if (usedIns.has(key(gj, b))) return;
@@ -3321,10 +3313,10 @@
         const idA = identityText(oldEl);
         if (idA) (named.get(idA) || []).forEach(({ gj, b, el }) => {
           if (gj === gi || !sameTagFamily(oldEl, el) || childKey(el) === childKey(oldEl)) return;
-          far.push({ gi: gi, a: a, gj: gj, b: b, sc: nodeSimilarity(oldEl, el) });
+          far.push({ was: oldEl, now: el, sc: nodeSimilarity(oldEl, el) });
         });
       }));
-      settle(far);
+      far.sort((x, y) => y.sc - x.sc).forEach(({ was, now }) => { if (!sameThing.has(was) && !sameThing.has(now)) sameThing.set(was, now).set(now, was); });
 
       // 3) Finalize whatever addition elements remain, and restore deletion
       //    elements relying on their adjacency in the old document. Placing
@@ -3347,8 +3339,7 @@
       //    document. Counting from the start of the RUN instead of the gap goes wrong as
       //    soon as an earlier deletion has shifted the positions: measured on a test spec
       //    with steps 4 and 12 removed, step 12 was drawn after step 13. Only pairs made
-      //    inside this run count as fixed points; a deletion paired with an addition in
-      //    another run is drawn over there, and the deletions after it here must not follow.
+      //    inside this run count as fixed points.
       groups.forEach((g, gi) => {
         const mateAt = g.del.map((el, a) => {
           const mate = pairedDel.get(key(gi, a));
@@ -3357,8 +3348,7 @@
         const here = (el) => !!el && el.parentNode === newParent;
         let lo = 0, j = 0; // the gap's first addition, and deletions placed in the gap so far
         for (let a = 0; a < g.del.length; a++){
-          const moved = pairedDel.get(key(gi, a));
-          if (moved && mateAt[a] >= 0){ lo = mateAt[a] + 1; j = 0; continue; }
+          if (mateAt[a] >= 0){ lo = mateAt[a] + 1; j = 0; continue; }
           let hi = g.ins.length;
           for (let k = a + 1; k < g.del.length; k++) if (mateAt[k] >= 0){ hi = mateAt[k]; break; }
           let at = null;
@@ -3369,8 +3359,7 @@
           // and inside a <p>, just the <em> would jump to the end of the sentence.
           else if (here(g.before)) at = g.before;
           j++;
-          if (moved) markMoved(moved, newParent, at && oldTwins.get(at) || at);
-          else insertDeletedChild(newParent, g.del[a], at, tally);
+          insertDeletedChild(newParent, g.del[a], at, tally);
         }
       });
     }
@@ -3817,6 +3806,47 @@
       return out;
     }
 
+    // Paragraphs that were cut or joined: [from x, from y, how many of x, how many of y]. All of the
+    // pieces but one are found in the other paragraph word for word, the last at least by and large.
+    function recut(lefts, rights){
+      const says = (list) => list.map((el) => (el.localName === 'p' && isRunUnit(el) ? el.textContent.replace(/\s+/g, '') : ''));
+      const L = says(lefts), R = says(rights), out = [];
+      const fits = (whole, parts) => {
+        let i = 0, j = parts.length, rest = whole;
+        if (!whole || !parts.every(Boolean)) return false;
+        while (i < j && rest.startsWith(parts[i])) rest = rest.slice(parts[i++].length);
+        while (j > i && rest.endsWith(parts[j - 1])) rest = rest.slice(0, -parts[--j].length);
+        if (j - i === parts.length || j - i > 1) return false;
+        if (i === j) return rest.length * 2 < whole.length;
+        return rest ? bigramDice(rest, parts[i]) >= 0.5 : i > 0 && j < parts.length;
+      };
+      const count = (whole, list, at) => [8, 7, 6, 5, 4, 3, 2].find((n) => at + n <= list.length && fits(whole, list.slice(at, at + n)));
+      if (L.length * R.length > EVERY_PAIR || L.length + R.length < 3) return out;
+      for (let i = 0, j0 = 0; i < L.length; i++){
+        for (let j = j0; L[i] && j < R.length; j++){
+          const m = count(L[i], R, j), n = m ? 1 : count(R[j], L, i);
+          if (!n) continue;
+          out.push([i, j, n, m || 1]);
+          i += n - 1; j0 = j + (m || 1);
+          break;
+        }
+      }
+      return out;
+    }
+    // Several paragraphs as one, compared like that and cut again afterwards (cutParagraphs): each
+    // break between them is a <br> that knows what the paragraph it begins had on it.
+    const PARA = 'data-diff-para';
+    function oneParagraph(list){
+      const one = list[0];
+      list.slice(1).forEach((el) => {
+        const br = one.ownerDocument.createElement('br');
+        br.setAttribute(PARA, JSON.stringify(Array.from(el.attributes).map((a) => [a.name, a.value])));
+        one.append(br, ...el.childNodes);
+        el.remove();
+      });
+      return one;
+    }
+
     function diffNode(oldEl, newEl, tally, depth){
       depth = depth || 0;
       if (depth > MAX_DIFF_DEPTH){ markTooDeep(oldEl, newEl, tally); return; }
@@ -3905,10 +3935,163 @@
           insRun = newKids.slice(ni, ni + op.items.length); ni += op.items.length; i++;
           if (i < ops.length && ops[i].op === -1){ delRun = oldKids.slice(oi, oi + ops[i].items.length); oi += ops[i].items.length; i++; }
         }
+        // A paragraph that was cut in two, or two that were joined, are one text with a break in it.
+        let di = 0, ii = 0;
+        recut(delRun, insRun).forEach(([x, y, n, m]) => {
+          const was = oneParagraph(delRun.slice(x, x + n)), now = oneParagraph(insRun.slice(y, y + m));
+          if (x > di || y > ii) groups.push({ del: delRun.slice(di, x), ins: insRun.slice(ii, y), before: now });
+          diffNode(was, now, tally, depth + 1);
+          di = x + n; ii = y + m;
+        });
         // Clue for where to restore the deletion = the next remaining child on the new-DOM side
-        groups.push({ del: delRun, ins: insRun, before: newKids[ni] || null });
+        if (di < delRun.length || ii < insRun.length) groups.push({ del: delRun.slice(di), ins: insRun.slice(ii), before: newKids[ni] || null });
       }
       if (groups.length) resolveGroups(newEl, groups, tally, depth);
+    }
+
+    /* ---------- 7b. One side of what was compared, and what only went somewhere else ---------- */
+    const GONE_SELECTOR = '[data-diff-block="del"], del[data-diff="del"], [data-diff-pad]';
+    const CAME_SELECTOR = '[data-diff-block="ins"], ins[data-diff="ins"], [data-diff-pad], [data-diff-merged]';
+
+    // Put the before document's own nodes back between the comments that bracket them (swapNodes).
+    function swapLeftRuns(root){
+      const doc = root.ownerDocument || root, walker = doc.createTreeWalker(root, NodeFilter.SHOW_COMMENT);
+      const starts = [];
+      for (let c; (c = walker.nextNode());) if (c.data.indexOf(RUN_MARK) === 0) starts.push(c);
+      const SYNC = ['data-sync-index', 'data-sync-flow', 'data-sync-depth', 'data-sync-flow-root', 'data-sync-loose', 'data-sync-box', 'data-sync-run', 'data-sync-row'];
+      starts.forEach((c) => {
+        if (!root.contains(c)) return; // inside content that was itself swapped or removed
+        const id = c.data.slice(RUN_MARK.length), run = leftRuns[Number(id)];
+        const end = '/' + RUN_MARK + id;
+        while (c.nextSibling && !(c.nextSibling.nodeType === 8 && c.nextSibling.data === end)) c.nextSibling.remove();
+        // The left/right height alignment finds counterparts by these numbers.
+        run.pairs.forEach(([now, was]) => SYNC.forEach((a) => { if (now.hasAttribute(a)) was.setAttribute(a, now.getAttribute(a)); }));
+        if (c.nextSibling) c.nextSibling.remove();
+        c.replaceWith(doc.importNode(run.nodes, true));
+      });
+    }
+    // Everything in `root` that the merged document holds in its after form only, as it was before.
+    function backToBefore(root){
+      const doc = root.ownerDocument || root;
+      root.querySelectorAll(CAME_SELECTOR).forEach((el) => el.remove());
+      swapLeftRuns(root);
+      root.querySelectorAll('[data-diff-attr-old]').forEach((el) => {
+        let oldValues;
+        try { oldValues = JSON.parse(el.getAttribute('data-diff-attr-old')); }
+        catch (e) { return; } // a malformed payload must not throw and abort the whole render
+        if (!oldValues || typeof oldValues !== 'object') return;
+        Object.keys(oldValues).forEach((name) => {
+          const v = oldValues[name];
+          if (v === null) el.removeAttribute(name); else putAttribute(el, name, v);
+        });
+      });
+      root.querySelectorAll('[data-diff-old-value]').forEach((el) => {
+        el.textContent = el.getAttribute('data-diff-old-value');
+      });
+      root.querySelectorAll('[data-diff-old-tag]').forEach((el) => {
+        const was = doc.createElementNS(el.namespaceURI, el.getAttribute('data-diff-old-tag'));
+        Array.from(el.attributes).forEach((a) => putAttribute(was, a.name, a.value));
+        while (el.firstChild) was.appendChild(el.firstChild);
+        el.replaceWith(was);
+      });
+      root.querySelectorAll('[data-diff-old-id]').forEach((el) => {
+        const oldId = el.getAttribute('data-diff-old-id');
+        if (oldId) el.setAttribute('id', oldId);
+      });
+    }
+
+    // A block that is gone here and there, all but the same, at another place did not go: it moved.
+    // Both ends keep their colour, but a pale one (data-diff-moved), and what was changed about it on
+    // the way stands out from it, marked as it would be in place. `tell`: what else there is to be
+    // said about a pair that was compared, before its two sides part.
+    const goneFrom = new WeakMap(); // the clone that stands for a deleted element -> that element
+    let sameThing = null; // Map, both ways: what resolveGroups took for one thing at two places
+    const MOVED_MIN = 12, EDITED_MIN = 16; // shorter ones may be the same by chance
+    function settleMoves(doc, tally, tell){
+      const went = [], came = [];
+      let gap = 0, part = 0; // how much that stayed was passed so far, and how many headings
+      const look = (el) => {
+        for (let c = el.firstChild; c; c = c.nextSibling){
+          if (c.nodeType === 3){ if (!blankText(c.data)) gap++; continue; }
+          if (c.nodeType !== 1 || SKIP_TAGS.has(c.tagName)) continue;
+          const kind = c.getAttribute('data-diff-block');
+          if (kind && c.localName !== RUN_TAG && c.namespaceURI === 'http://www.w3.org/1999/xhtml'){
+            const x = { el: c, was: goneFrom.get(c), gap: gap, part: part, says: norm(c.textContent), mate: null };
+            if (x.says && (kind === 'ins' || x.was)) (kind === 'ins' ? came : went).push(x);
+            continue;
+          }
+          if (/^H[1-6]$/.test(c.tagName)) part++;
+          if (!c.firstChild) gap++;
+          look(c);
+        }
+      };
+      look(doc.body);
+      if (!went.length || !came.length) return;
+
+      const free = (x) => !!x && !x.mate, pair = (x, y) => { x.mate = y; y.mate = x; };
+      const home = (el) => (el.localName === 'tr' ? el.closest('table') : /^(li|dt|dd)$/.test(el.localName) ? el.parentNode : null);
+      const kin = (x, y) => sameTagFamily(x.el, y.el) && x.gap !== y.gap;
+      const like = (x, y) => (x.el.localName === 'tr' && home(x.el) !== home(y.el) ? 0 : nodeSimilarity(x.was, y.el));
+      const at = new Map(went.concat(came).map((x) => [x.el, x]));
+      // Word for word. In a list or a table a short one will do.
+      const key = (x) => (TAG_FAMILY[x.el.tagName] || x.el.tagName) + ' ' + x.says, same = new Map();
+      came.filter(free).forEach((y) => { const l = same.get(key(y)); if (l) l.push(y); else same.set(key(y), [y]); });
+      went.filter(free).forEach((x) => {
+        const l = same.get(key(x)) || [], k = l.findIndex((y) => kin(x, y) && (x.says.length >= MOVED_MIN || (home(x.el) && home(x.el) === home(y.el))));
+        if (k >= 0) pair(x, l.splice(k, 1)[0]);
+      });
+      // What has the same heading, or the same name.
+      went.filter(free).forEach((x) => { const y = at.get(sameThing.get(x.was)); if (free(y) && kin(x, y)) pair(x, y); });
+      // All but the same. (Sections of one document are often worded alike.)
+      const long = (x) => free(x) && x.says.length >= EDITED_MIN, olds = went.filter(long), news = came.filter(long), likely = [];
+      if (olds.length && news.length){
+        heard = {};
+        const near = olds.length * news.length > EVERY_PAIR ? likelyPartners(olds.map((x) => x.was), news.map((y) => y.el)) : null;
+        olds.forEach((x, a) => (near ? near[a].map((b) => news[b]) : news).forEach((y) => {
+          const [few, many] = [x.says.length, y.says.length].sort((p, q) => p - q);
+          if (!kin(x, y) || few < many / 2) return;
+          const sc = like(x, y);
+          if (sc >= (x.part === y.part ? ONE_THING : ALL_BUT_THE_SAME)) likely.push([sc, x, y]);
+        }));
+        heard = null;
+        likely.sort((p, q) => q[0] - p[0]).forEach(([sc, x, y]) => { if (free(x) && free(y)) pair(x, y); });
+      }
+      // What stands right beside it went along: a heading of two letters, say.
+      went.filter((x) => x.mate).forEach((x) => ['previousElementSibling', 'nextElementSibling'].forEach((to) => {
+        const next = (z) => at.get(z.el[to]);
+        for (let p = next(x), q = next(x.mate); free(p) && p.was && free(q) && kin(p, q) && (p.says === q.says || like(p, q) >= ONE_THING); p = next(p), q = next(q)) pair(p, q);
+      }));
+
+      went.filter((x) => x.mate).forEach((x, i) => {
+        const now = x.mate.el, row = now.localName === 'tr', id = String(i + 1), pads = (el) => el.querySelectorAll(':scope > [data-diff-pad]').forEach((c) => c.remove());
+        let was = x.el;
+        now.removeAttribute('data-diff-block');
+        if (row) pads(now);
+        if (x.was.outerHTML !== now.outerHTML){
+          diffNode(x.was, now, tally, 1);
+          if (now.hasAttribute('data-diff-block')){ // rewritten from end to end, after all
+            if (oldTwins.has(now)) oldTwins.get(now).remove();
+            oldTwins.delete(now);
+            return;
+          }
+          if (tell) tell(now);
+          const box = doc.createElement('div');
+          box.append(now.cloneNode(true));
+          backToBefore(box);
+          was = box.firstElementChild;
+          x.el.replaceWith(was);
+          now.querySelectorAll(GONE_SELECTOR).forEach((el) => el.remove());
+          const walker = doc.createTreeWalker(now, NodeFilter.SHOW_COMMENT), notes = [];
+          for (let c; (c = walker.nextNode());) if (c.data.replace(/^\//, '').indexOf(RUN_MARK) === 0) notes.push(c);
+          notes.forEach((c) => c.remove());
+          // Each stands for its own document now.
+          [was, now].forEach((el) => [el].concat(Array.from(el.querySelectorAll('*'))).forEach((n) => ['data-diff-attr-old', 'data-diff-old-tag', 'data-diff-old-value'].forEach((k) => n.removeAttribute(k))));
+          if (x.el.hasAttribute('data-md-from')) was.setAttribute('data-md-from', x.el.getAttribute('data-md-from'));
+          if (row) padDeletedRow(was, x.was.closest('table'), now.closest('table'));
+        }
+        if (row) padInsertedRow(now);
+        [[was, 'del'], [now, 'ins']].forEach(([el, kind]) => { el.removeAttribute('data-diff-attr'); el.setAttribute('data-diff-block', kind); el.setAttribute('data-diff-moved', id); });
+      });
     }
 
     /* ---------- 8. The document as a whole ---------- */
@@ -3957,7 +4140,7 @@
           parent.replaceChild(m, w);
           return;
         }
-        const marked = w.firstChild && w.firstChild.nodeType === 8 && w.firstChild.data.indexOf(RUN_MARK) === 0 && w.firstChild.data.indexOf(MOVE_MARK) < 0;
+        const marked = w.firstChild && w.firstChild.nodeType === 8 && w.firstChild.data.indexOf(RUN_MARK) === 0;
         if (marked && flexEls && flexEls.has(parent)){
           w.removeAttribute('data-diff-row');
           w.setAttribute('data-diff-wrap', '');
@@ -3983,10 +4166,12 @@
       idMoves = new Map();
       leftRuns = [];
       swappedUnits = new Set();
+      sameThing = new Map();
       wrapRuns(oldDoc.body);
       wrapRuns(newDoc.body);
       diffAttributes(oldDoc.documentElement, newDoc.documentElement, tally);
       diffNode(oldDoc.body, newDoc.body, tally, 0);
+      settleMoves(newDoc, tally, null);
       unwrapRuns(newDoc);
       settleRenumberedLinks(newDoc);
       markSelects(newDoc);
@@ -4055,7 +4240,7 @@
     function jumpHit(event, block, other){
       const ENOUGH = 8, MOST = 60, LEAF = 'li, p, td, th, tr, dt, dd, summary, h1, h2, h3, h4, h5, h6', INNER = 'ul, ol, dl, table, pre, blockquote';
       const said = (part, drop) => {
-        part.querySelectorAll(other + ', [data-align-spacer]' + (drop ? ', ' + drop : '')).forEach(n => n.remove());
+        part.querySelectorAll(other + ', [data-align-spacer], [data-md-note]' + (drop ? ', ' + drop : '')).forEach(n => n.remove());
         return part.textContent || '';
       };
       const plain = (text) => text.replace(/\s+/g, ' ').trim();
@@ -4133,7 +4318,7 @@
         del: { pale: [201, 42, 72], dark: [255, 110, 132], strong: [255, 196, 203] },
         ins: { pale: [26, 127, 55], dark: [74, 210, 110], strong: [201, 245, 192] }
       };
-      const MARKS = '[data-diff],[data-diff-block],[data-diff-attr],[data-diff-value],[data-diff-moved],[data-diff-was]';
+      const MARKS = '[data-diff],[data-diff-block],[data-diff-attr],[data-diff-value],[data-diff-was]';
       const SKIP = /^(script|style|template|link|meta|title|noscript|br|wbr|defs|symbol|clipPath|mask|marker|pattern|linearGradient|radialGradient|desc|metadata|param|source|track|option|optgroup)$/;
       const PICTURE = /^(img|video|canvas|iframe|embed|object|picture|audio)$/;
       const SIDES = ['top', 'right', 'bottom', 'left'];
@@ -4145,10 +4330,14 @@
       const oneColumn = () => !root.hasAttribute('data-diff-side');
       const sideKind = () => root.getAttribute('data-diff-side') === 'before' ? 'del' : 'ins';
       const ours = (e) => e.hasAttribute('data-align-spacer') || (e.hasAttribute('data-diff-tool') && !e.hasAttribute('data-diff-was'));
-      const kindOf = (e) => e.getAttribute('data-diff-was') || e.getAttribute('data-diff') || e.getAttribute('data-diff-block') || (e.hasAttribute('data-diff-moved') ? sideKind() : '');
+      // del or ins; one that only stands somewhere else now is a paler del or ins: 'del moved'.
+      const kindOf = (e) => (e.getAttribute('data-diff-was') || e.getAttribute('data-diff') || e.getAttribute('data-diff-block') || '') + (e.hasAttribute('data-diff-moved') ? ' moved' : '');
       const namesOf = (e) => (e.getAttribute('data-diff-attr') || '').split(',').filter(Boolean);
       const wasOf = (e) => { try { return JSON.parse(e.getAttribute('data-diff-attr-old')) || {}; } catch (err) { return {}; } };
       const isPart = (e) => e.namespaceURI === SVG && e.localName !== 'svg'; // a piece of a drawing
+      // What may change without a trace on the page. It is said in words, on our own layer.
+      const UNSEEN = { href: 'リンク先', alt: '代替テキスト', title: 'タイトル', 'aria-label': '読み上げ用の名前' };
+      const unseen = (e) => namesOf(e).filter((n) => UNSEEN[n]);
       // The page as it is drawn: a component shows what is in its shadow root, and its own
       // children where that has a slot for them.
       const up = (e) => e.assignedSlot || e.parentElement || (e.parentNode && e.parentNode.host) || null;
@@ -4187,7 +4376,10 @@
       const mix = (a, share, b) => [0, 1, 2].map((i) => a[i] * share + b[i] * (1 - share));
       const over = (a, b) => mix(a, a[3] === undefined ? 1 : a[3], b);
       const css = (c, alpha) => { const a = alpha === undefined ? 1 : alpha; return (a < 1 ? 'rgba(' : 'rgb(') + [0, 1, 2].map((i) => Math.round(c[i])).join(',') + (a < 1 ? ',' + Math.round(a * 1000) / 1000 : '') + ')'; };
-      const hue = (kind, ground) => HUES[kind][lum(ground) < .62 && spread(ground) > 90 ? 'strong' : lum(ground) < .5 ? 'dark' : 'pale'];
+      const hue = (kind, ground) => {
+        const t = HUES[kind.slice(0, 3)][lum(ground) < .62 && spread(ground) > 90 ? 'strong' : lum(ground) < .5 ? 'dark' : 'pale'];
+        return / moved$/.test(kind) ? mix(t, .6, ground) : t;
+      };
 
       // ---- One round of reading, then one of writing ----
       let styles = new Map(), grounds = new Map(), paints = new Map();
@@ -4435,7 +4627,7 @@
       // ---- Words that went or came ----
       const words = (e, kind, at) => {
         if (SKIP.test(e.localName) || ours(e) || e.hasAttribute('data-diff-hide')) return;
-        kind = kindOf(e) || kind;
+        kind = kindOf(e) || (namesOf(e).length ? kind.slice(0, 3) : kind); // of what moved, that which was changed
         if (e.namespaceURI === SVG) { if (kindOf(e)) shapes(e, kind, at.g); return; }
         const cs = look(e), own = read(cs.backgroundColor), g = at.g, t = hue(kind, g), o = groundOf(e);
         if (PICTURE.test(e.localName)) {
@@ -4570,7 +4762,7 @@
       const walk = (e, at) => {
         if (e.hasAttribute('data-diff-dot')) { set(e, 'background-color', css(hue(sideKind(), at.g))); set(e, 'box-shadow', '0 0 0 1.5px ' + css(at.g)); }
         if (SKIP.test(e.localName) || ours(e) || e.hasAttribute('data-diff-hide')) return;
-        const kind = kindOf(e), part = isPart(e), names = namesOf(e), cs = look(e);
+        const kind = kindOf(e), part = isPart(e), names = saysOnly(e) ? [] : namesOf(e), cs = look(e);
         const inside = (on) => kids(e).forEach((c) => walk(c, on));
         const standing = () => ({ g: cs.backgroundImage !== 'none' && !cutOut(cs) ? groundOf(e) : over(read(cs.backgroundColor), at.g), o: groundOf(e), tinted: at.tinted }); // as the page has it
         if (dial(e)) { bar(e, at); return; }
@@ -4859,23 +5051,67 @@
       // A picture cannot turn red or green. A small one gets a ring. On a large one a tag says
       // what became of it, and one that was replaced keeps its old self, small, in its corner:
       // on a layer of our own over the page, so that nothing on the page moves.
-      let spots = [], layer = null, due = 0;
+      let spots = [], layer = null, due = 0, asked = null;
       const pictures = () => {
+        const one = oneColumn();
         document.querySelectorAll('img,canvas,video,iframe,embed,object').forEach((e) => {
           if (e.closest('[data-diff-hide]') || (ours(e) && !kindOf(e))) return;
-          const names = namesOf(e), was = names.includes('src') && /^(img|canvas)$/.test(e.localName) ? wasOf(e).src : null;
-          const up = e.parentElement, alone = up && (up.localName === 'ins' || up.localName === 'del' || up.localName === 'picture') ? up : null, kind = kindOf(e) || (alone && kindOf(alone)) || '';
-          const r = box(e);
-          if (!r.width || !r.height || (!was && !kind)) return;
-          if (small(r)) { set(e, 'outline', '2px solid ' + css(hue(kind || 'ins', groundOf(e.parentElement)))); set(e, 'outline-offset', '2px'); return; }
-          spots.push({ e: e, was: was, kind: kind });
+          const names = namesOf(e), was = one && names.includes('src') && /^(img|canvas)$/.test(e.localName) ? wasOf(e).src : null;
+          const up = e.parentElement, alone = up && (up.localName === 'ins' || up.localName === 'del' || up.localName === 'picture') ? up : null, kind = one ? kindOf(e) || (alone && kindOf(alone)) || '' : '';
+          const r = box(e), told = unseen(e);
+          if (!r.width || !r.height || (!was && !kind && !told.length)) return;
+          if (small(r)) { set(e, 'outline', '2px solid ' + css(hue(kind || sideKind(), groundOf(e.parentElement)))); set(e, 'outline-offset', '2px'); return; }
+          spots.push({ e: e, was: was, kind: kind, told: told });
         });
+      };
+      // The picture is the one it was, and only what is said of it is not: pale, with a tag that tells.
+      const saysOnly = (e) => PICTURE.test(e.localName) && !!unseen(e).length && unseen(e).length === namesOf(e).length && !small(box(e));
+      // 'リンク先：' and what it was, what it is; in two panes, and at the two ends of a move, each its own.
+      const saying = (e) => {
+        const was = wasOf(e), lone = e.closest('[data-diff-block],del[data-diff],ins[data-diff]'), own = lone ? kindOf(lone).slice(0, 3) : oneColumn() ? '' : sideKind();
+        const all = document.createElement('span');
+        all.className = 'tag say';
+        unseen(e).forEach((n) => {
+          const line = document.createElement('span');
+          line.append(UNSEEN[n] + '：');
+          (own ? [[own, e.getAttribute(n)]] : [['del', was[n]], ['ins', e.getAttribute(n)]]).forEach(([kind, v]) => {
+            if (!v && !own) return;
+            const s = document.createElement('span');
+            s.className = kind;
+            s.textContent = v || 'なし';
+            if (n === 'href') try { s.textContent = decodeURI(s.textContent); } catch (err) { /* as it is written */ }
+            line.append(s, ' ');
+          });
+          all.append(line);
+        });
+        return all;
+      };
+      // A link and an icon have no room for it: it comes up below them, under the pointer.
+      const tell = (t) => {
+        let e = t && t.nodeType === 1 ? t : null;
+        while (e && (!unseen(e).length || spots.some((s) => s.e === e))) e = up(e);
+        if (e === asked) return;
+        asked = e;
+        if (layer && layer.isConnected) place();
+      };
+      const tip = () => {
+        const list = asked && asked.isConnected && unseen(asked).length ? asked.getClientRects() : [], into = layer.shadowRoot.lastChild;
+        into.replaceChildren();
+        if (!list.length) return;
+        const t = saying(asked), a = list[0], z = list[list.length - 1], home = box(layer);
+        t.classList.add('tip');
+        into.append(t);
+        const w = t.offsetWidth, h = t.offsetHeight, y = z.bottom + 4 + h > innerHeight ? a.top - h - 4 : z.bottom + 4;
+        t.style.left = Math.max(4, Math.min(z.left, root.clientWidth - w - 4)) - home.left + 'px';
+        t.style.top = Math.max(4, Math.min(y, innerHeight - h - 4)) - home.top + 'px';
       };
       const LOOK = '.at{position:absolute;overflow:hidden}'
         + '.tag{position:absolute;left:10px;top:10px;padding:1px 7px;border-radius:4px;background:rgba(255,255,255,.94);font:600 12px/1.6 system-ui,"Hiragino Sans","Noto Sans JP",sans-serif}'
         + '.del{color:' + css(HUES.del.pale) + '}.ins{color:' + css(HUES.ins.pale) + '}'
         + '.old{position:absolute;left:12px;bottom:12px;box-sizing:border-box;border:3px solid #fff;border-radius:6px;overflow:hidden;background:#fff}'
-        + '.old img{display:block;width:100%;height:100%;object-fit:cover}.old .tag{left:6px;top:6px;font-size:11px}';
+        + '.old img{display:block;width:100%;height:100%;object-fit:cover}.old .tag{left:6px;top:6px;font-size:11px}'
+        + '.say{box-sizing:border-box;max-width:calc(100% - 20px);max-height:calc(100% - 20px);overflow:hidden;overflow-wrap:anywhere;color:#57606a;box-shadow:0 1px 6px rgba(0,0,0,.3)}.say>span{display:block}.say span span{display:inline-block}.tag+.say{top:36px}'
+        + '.tip{width:max-content;max-width:min(560px,90vw);max-height:none}';
       // The part of e that can be seen: a scrolling box shows only some of what it holds.
       const inView = (e) => {
         const r = box(e), v = [r.left, r.top, r.right, r.bottom];
@@ -4891,23 +5127,27 @@
       };
       const place = () => {
         due = 0;
-        if (!spots.length && !layer) return;
+        if (!spots.length && !layer && !document.querySelector(Object.keys(UNSEEN).map((n) => '[data-diff-attr*="' + n + '"]').join())) return;
         if (!layer) {
           layer = document.createElement('div');
           layer.setAttribute('data-diff-tool', '');
           layer.setAttribute('aria-hidden', 'true');
           layer.style.cssText = 'all:initial;position:absolute;left:0;top:0;width:0;height:0;z-index:2147483646;pointer-events:none';
-          layer.attachShadow({ mode: 'open' }).innerHTML = '<style>' + LOOK + '</style><div></div>';
+          layer.attachShadow({ mode: 'open' }).innerHTML = '<style>' + LOOK + '</style><div></div><div></div>';
         }
         if (!layer.isConnected) root.appendChild(layer);
         const home = box(layer), part = (cls, text) => { const s = document.createElement('span'); s.className = 'tag ' + cls; s.textContent = text; return s; };
-        layer.shadowRoot.lastChild.replaceChildren(...spots.map((s) => {
+        tip();
+        layer.shadowRoot.children[1].replaceChildren(...spots.map((s) => {
           const at = document.createElement('div'), seen = s.e.isConnected && inView(s.e);
           if (!seen) return at;
           const r = seen.r, v = seen.v;
           at.className = 'at';
           at.style.cssText = 'left:' + (r.left - home.left) + 'px;top:' + (r.top - home.top) + 'px;width:' + r.width + 'px;height:' + r.height + 'px;clip-path:inset(' + [v[1] - r.top, r.right - v[2], r.bottom - v[3], v[0] - r.left].map((n) => Math.max(0, n) + 'px').join(' ') + ')';
-          if (!s.was) { at.append(s.kind === 'del' ? part('del', '削除') : part('ins', '追加')); return at; }
+          const k = s.kind.slice(0, 3);
+          if (s.was) at.append(part('ins', '後')); else if (k) at.append(part(k, s.kind !== k ? '移動' : k === 'del' ? '削除' : '追加'));
+          if (s.told.length) at.append(saying(s.e));
+          if (!s.was) return at;
           if (!s.old) {
             s.old = document.createElement('div');
             s.old.className = 'old';
@@ -4917,7 +5157,7 @@
           }
           const w = Math.max(84, Math.min(300, r.width * .34));
           s.old.style.width = w + 'px'; s.old.style.height = w * r.height / r.width + 'px';
-          at.append(part('ins', '後'), s.old);
+          at.append(s.old);
           return at;
         }));
       };
@@ -5005,7 +5245,7 @@
         }
         if (hasWords(document.body)) { thin(document.body, at); at.tinted = true; }
         for (let c = document.body.firstElementChild; c; c = c.nextElementSibling) walk(c, at);
-        if (oneColumn()) pictures();
+        pictures();
         arrows();
         inOrder();
         write();
@@ -5033,7 +5273,7 @@
         if (wide.length) out().forEach((e) => e.setAttribute('data-diff-whole', 'no'));
       };
 
-      return { on: on, off: off, place: placeSoon };
+      return { on: on, off: off, place: placeSoon, tell: tell };
     }
 
     // Fragment links have their href stripped by buildHtmlDiffOutput(), so
@@ -5355,6 +5595,12 @@
 
   function inLine(el){ return /^inline/.test(alignDisplayOf(el)); }
 
+  // A paragraph the other side has as one with those after it is one block with them.
+  function lastPart(el){
+    for (var n = el.nextElementSibling; n && n.hasAttribute('data-sync-more'); n = n.nextElementSibling) el = n;
+    return el;
+  }
+
   function measureLevelBlocks(level){
     var blocks = {};
     Array.prototype.forEach.call(document.querySelectorAll('[data-sync-depth="' + level + '"]'), function(el){
@@ -5362,7 +5608,7 @@
       if (!blocks[flow]) blocks[flow] = {};
       if (there && isAlignItemOfRow(el)) return;
       // What is not drawn, like a closed panel, takes up no room, and a word in a line none of its own.
-      blocks[flow][el.getAttribute('data-sync-index')] = there && !inLine(el) ? el.getBoundingClientRect().height : 0;
+      blocks[flow][el.getAttribute('data-sync-index')] = there && !inLine(el) ? lastPart(el).getBoundingClientRect().bottom - el.getBoundingClientRect().top : 0;
     });
     return blocks;
   }
@@ -5920,7 +6166,7 @@
     var flows = {}, blocks = {}, runs = {}, f;
     Array.prototype.forEach.call(document.querySelectorAll('[data-sync-depth="' + level + '"]'), function(e){
       var name = e.getAttribute('data-sync-flow') + ':' + e.getAttribute('data-sync-index');
-      blocks[name] = blocks[name] || e;
+      blocks[name] = blocks[name] || lastPart(e);
     });
     // What came in place of something stands beside it, not below it: together one block.
     Array.prototype.forEach.call(document.querySelectorAll('[data-sync-run]'), function(e){
@@ -6014,11 +6260,12 @@
     for (var i = 0; i < drop.length; i++) if (drop[i].parentNode) drop[i].parentNode.removeChild(drop[i]);
     return (clone.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 60);
   }
+  var JUMP_BLOCK = '[data-sync-index],[data-sync-loose],[data-sync-more]';
   // The innermost block under the pointer: the most specific thing we can name. Its
   // position is pinned down on the parent's side within the span of its ancestors, so the
   // deeper it is the tighter the answer.
   function innermostBlock(el){
-    return el && el.closest ? el.closest('[data-sync-index],[data-sync-loose]') : null;
+    return el && el.closest ? el.closest(JUMP_BLOCK) : null;
   }
 
   var jumpHit = ${jumpHit}; // what the pointer was on, finer than the block holding it
@@ -6026,9 +6273,9 @@
   // the nesting: a child is placed inside the span its parent occupies, which is what keeps
   // a match from wandering off, and what makes a deep block resolve precisely.
   function jumpPayload(block){
-    var all = document.querySelectorAll('[data-sync-index],[data-sync-loose]');
+    var all = document.querySelectorAll(JUMP_BLOCK);
     var index = new Map ? new Map() : null;
-    var ord = -1, before = [], after = [], parent = [];
+    var ord = -1, before = [], after = [], parent = [], more = [];
     for (var i = 0; i < all.length; i++){
       if (index) index.set(all[i], i);
       if (all[i] === block) ord = i;
@@ -6037,16 +6284,17 @@
     for (var j = 0; j < all.length; j++){
       before.push(jumpBlockText(all[j], 'before'));
       after.push(jumpBlockText(all[j], 'after'));
+      more.push(all[j].hasAttribute('data-sync-more'));
       var up = -1;
       for (var q = all[j].parentElement; q; q = q.parentElement){
-        if (q.hasAttribute && (q.hasAttribute('data-sync-index') || q.hasAttribute('data-sync-loose'))){
+        if (q.matches && q.matches(JUMP_BLOCK)){
           up = index ? (index.has(q) ? index.get(q) : -1) : -1;
           break;
         }
       }
       parent.push(up);
     }
-    return { ord: ord, before: before, after: after, parent: parent };
+    return { ord: ord, before: before, after: after, parent: parent, more: more };
   }
   document.addEventListener('contextmenu', function(e){
     if (e.shiftKey) return;
@@ -6236,10 +6484,10 @@
         first = null;
       };
       for (var n = showing(box.firstChild, 'nextSibling'); n; n = showing(n.nextSibling, 'nextSibling')){
-        var ours = n.nodeType === 1 && n.hasAttribute(ALIGN_ATTR);
+        var ours = n.nodeType === 1 && (n.hasAttribute(ALIGN_ATTR) || n.hasAttribute('data-sync-more'));
         if (!ours && !(n.nodeType === 1 && (n.hasAttribute('data-sync-index') || n.hasAttribute('data-sync-box')))){
           first = first || n;
-          if (n.nodeType === 3 || !n.matches('ins[data-diff],del[data-diff],[data-diff-block],[data-diff-moved]')) both = true;
+          if (n.nodeType === 3 || !n.matches('ins[data-diff],del[data-diff],[data-diff-block]')) both = true;
           continue;
         }
         flush();
@@ -6247,7 +6495,7 @@
         before.set(n, held);
         held = [];
         if (n.hasAttribute('data-sync-run')) last = n.getAttribute('data-sync-run');
-        else if (!n.hasAttribute('data-diff-block') && !n.hasAttribute('data-diff-moved')) last = n.getAttribute('data-sync-box') || n.getAttribute('data-sync-flow') + ':' + n.getAttribute('data-sync-index');
+        else if (!n.hasAttribute('data-diff-block')) last = n.getAttribute('data-sync-box') || n.getAttribute('data-sync-flow') + ':' + n.getAttribute('data-sync-index');
       }
       flush();
       after.set(box, held);
@@ -6535,7 +6783,7 @@
           if (/\\s$/.test(m.data) && isText()) while (pos < kids[at].data.length && /\\s/.test(kids[at].data[pos])) pos++;
           out.push({ from: from, to: [at, pos] });
         } else if (m.nodeType === 1 && !m.hasAttribute('data-diff-tool')){
-          if (gone && m.matches(gone)) out.push({ ghost: m, from: [at, pos] });
+          if ((gone && m.matches(gone)) || (m.hasAttribute('data-diff-br') && !m.firstChild)) out.push({ ghost: m, from: [at, pos] });
           else if (m.localName === 'template' && m.hasAttribute('shadowrootmode')){ if (live.shadowRoot) jobs.push([live.shadowRoot, m.content]); }
           else if (m.matches(WRAP)){ var w = { wrap: m, items: [] }; read(m.childNodes, w.items); out.push(w); }
           else {
@@ -7290,6 +7538,8 @@
     if (window.innerWidth !== wide){ wide = window.innerWidth; settleSoon(); }
   });
   document.addEventListener('scroll', function(e){ if (e.target !== document) paint.place(); }, { capture: true, passive: true });
+  ['mouseover', 'focusin'].forEach(function(t){ document.addEventListener(t, function(e){ paint.tell(e.composedPath()[0]); }, true); });
+  ['mouseleave', 'focusout'].forEach(function(t){ document.documentElement.addEventListener(t, function(){ paint.tell(null); }); });
   document.addEventListener('load', function(e){ if (e.target.localName === 'img' && !e.target.closest('[data-diff-tool]')) settleSoon(); }, true);
   if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function(){ settleSoon(); });
   window.addEventListener('load', function(){ if (window.ResizeObserver) new ResizeObserver(function(){ paint.place(); }).observe(document.body); });
@@ -7481,50 +7731,67 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       return [cut(lefts, l, r, R), cut(rights, r, l, L)];
     }
 
-    // Paragraphs that were cut or joined: [from x, from y, how many of x, how many of y]. All of the
-    // pieces but one are found in the other paragraph word for word, the last at least by and large.
-    function mdRecut(lefts, rights) {
-      const says = (list) => list.map((el) => (el.localName === 'p' ? el.textContent.replace(/\s+/g, '') : ''));
-      const L = says(lefts), R = says(rights), out = [];
-      const fits = (whole, parts) => {
-        let i = 0, j = parts.length, rest = whole;
-        if (!whole || !parts.every(Boolean)) return false;
-        while (i < j && rest.startsWith(parts[i])) rest = rest.slice(parts[i++].length);
-        while (j > i && rest.endsWith(parts[j - 1])) rest = rest.slice(0, -parts[--j].length);
-        if (j - i === parts.length || j - i > 1) return false;
-        if (i === j) return rest.length * 2 < whole.length;
-        return rest ? bigramDice(rest, parts[i]) >= 0.5 : i > 0 && j < parts.length;
-      };
-      const count = (whole, list, at) => [8, 7, 6, 5, 4, 3, 2].find((n) => at + n <= list.length && fits(whole, list.slice(at, at + n)));
-      if (L.length * R.length > EVERY_PAIR) return out;
-      for (let i = 0, j0 = 0; i < L.length; i++) {
-        for (let j = j0; L[i] && j < R.length; j++) {
-          const m = count(L[i], R, j), n = m ? 1 : count(R[j], L, i);
-          if (!n) continue;
-          out.push([i, j, n, m || 1]);
-          i += n - 1; j0 = j + (m || 1);
-          break;
+    // What changed and cannot be seen on the page -- where a link leads, the words that stand in for a
+    // picture, the language of a listing -- is written beside it, small: red for what it was, green for
+    // what it is. The link or the picture itself looks as it did.
+    function mdTellUnseen(root) {
+      const doc = root.ownerDocument, NEAR = 24, ROOM = 60;
+      const shown = (v) => { try { return decodeURI(v || ''); } catch (e) { return v || ''; } };
+      const bare = (v) => shown(v).replace(/^(mailto:|https?:\/\/)/, '').replace(/\/$/, '');
+      const chars = (s) => Array.from(s), size = (s) => chars(s).length;
+      const short = (s, from, to) => (size(s) > from + to ? chars(s).slice(0, from).join('') + '…' + chars(s).slice(size(s) - to).join('') : s);
+      const mark = (kind, text) => { const m = makeMark(doc, kind, false); m.textContent = text; return m; };
+      const note = (label, was, now, close) => {
+        const el = doc.createElement('span'), a = tokenize(was), b = tokenize(now), say = (list) => list.join('');
+        el.setAttribute('data-md-note', '');
+        if (!was || !now) el.append(mark(was ? 'del' : 'ins', label + short(was || now, ROOM * 2, NEAR) + close));
+        else {
+          let i = 0, j = 0;
+          while (i < a.length && i < b.length && a[i] === b[i]) i++;
+          while (j < a.length - i && j < b.length - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+          const latin = (list, k) => /^[a-z0-9]/i.test(list[k] || ''); // a word or a number is never marked in half
+          while (i && latin(a, i - 1) && (latin(a, i) || latin(b, i))) i--;
+          while (j && latin(a, a.length - j) && (latin(a, a.length - j - 1) || latin(b, b.length - j - 1))) j--;
+          const head = say(a.slice(0, i)), tail = say(a.slice(a.length - j)), long = Math.max(size(was), size(now)) > ROOM; // then only what stands next to the change
+          el.append(label + (long && size(head) > NEAR ? '…' + chars(head).slice(-NEAR).join('').replace(/^[^/]*(?=\/)/, '') : head));
+          [['del', a], ['ins', b]].forEach(([kind, t]) => { const part = say(t.slice(i, t.length - j)); if (part) el.append(mark(kind, short(part, ROOM * 2, NEAR))); });
+          el.append((long && size(tail) > NEAR ? chars(tail).slice(0, NEAR).join('').replace(/\/[^/]*$/, '/') + '…' : tail) + close);
+          if (long) el.title = '前: ' + was + '\n後: ' + now;
         }
-      }
-      return out;
-    }
-    // Several paragraphs as one, each break between them a <br data-md-para> (see markdownPanes).
-    function mdOneParagraph(list, nth) {
-      if (list.length === 1) return list[0];
-      const doc = list[0].ownerDocument, one = list[0].cloneNode(false);
-      list.forEach((el, i) => {
-        if (i) one.append(doc.createElement('br'));
-        if (i) one.lastChild.setAttribute('data-md-para', '');
-        one.append(...el.cloneNode(true).childNodes);
+        return el;
+      };
+      const only = (el, kind) => { const c = el.cloneNode(true); c.querySelectorAll(kind + '[data-diff]').forEach((m) => m.remove()); return norm(c.textContent); };
+      root.querySelectorAll('a[data-diff-attr], img[data-diff-attr], pre > code[data-diff-attr]').forEach((el) => {
+        if (el.closest('[data-diff-block], ins[data-diff], del[data-diff]')) return;
+        let old = {};
+        try { old = JSON.parse(el.getAttribute('data-diff-attr-old')) || {}; } catch (e) { return; }
+        const twin = leftTwins.get(el), notes = [], told = el.localName === 'a' ? ['href', 'title'] : el.localName === 'img' ? ['alt', 'title'] : ['class'];
+        told.filter((k) => k in old).forEach((k) => {
+          const was = old[k] || '', now = el.getAttribute(k) || '';
+          if (k === 'href') {
+            const words = [only(el, 'ins'), only(el, 'del')];
+            if (bare(was) === bare(words[0]) && bare(now) === bare(words[1])) return; // the address is what it says
+            if (words[0] !== words[1] && was[0] === '#' && now[0] === '#') return; // a heading that is called something else now
+            notes.push([' (', shown(was), shown(now), ')']);
+          } else if (k === 'class') {
+            const of = (v) => (/(?:^|\s)language-(\S+)/.exec(v) || [])[1] || '';
+            if (of(was) !== of(now)) notes.push(['', of(was), of(now), '']);
+          } else notes.push([k === 'alt' ? ' 代替テキスト：' : ' タイトル：', was, now, '']);
+        });
+        const left = el.getAttribute('data-diff-attr').split(',').filter((k) => !told.includes(k)).join(',');
+        [el, twin].filter(Boolean).forEach((x) => {
+          if (left) x.setAttribute('data-diff-attr', left); else x.removeAttribute('data-diff-attr');
+          const made = notes.map((n) => note(...n)), at = x.closest('picture') || x;
+          if (x === twin) made.forEach((m) => m.querySelectorAll('ins').forEach((m) => m.remove()));
+          if (x.localName === 'code') at.before(...made); else at.after(...made);
+          // Under a picture that has the line to itself, or right behind it.
+          if (x.localName === 'img' && at.parentNode.localName === 'p' && !norm(at.parentNode.textContent.replace(made.map((m) => m.textContent).join(''), '')) && at.parentNode.querySelectorAll('img').length === 1) made.forEach((m) => m.setAttribute('data-md-note', 'below'));
+        });
       });
-      nth.set(one, list.map((el) => nth.get(el)).join('+'));
-      list[0].replaceWith(one);
-      list.slice(1).forEach((el) => el.remove());
-      return one;
     }
 
     function mdMerged(bHtml, aHtml) {
-      leftRuns = []; swappedUnits = new Set(); idMoves = new Map(); pageCss = '';
+      leftRuns = []; leftTwins = new Map(); swappedUnits = new Set(); sameThing = new Map(); idMoves = new Map(); pageCss = '';
       const was = mdRead(bHtml), now = mdRead(aHtml), tally = { add: 0, del: 0, blocks: 0, attrs: 0 }, out = [];
       // Which block of either document each one is: a click on it leads back to the text (mdPlaces).
       const nth = new Map([was.blocks, now.blocks].flatMap((list) => list.map((el, i) => [el, i])));
@@ -7532,7 +7799,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       // Compared away from its neighbours: a paragraph rewritten from end to end then stays one
       // block, old words and new, and stands level in the two panes.
       const pair = (x, y) => { y.remove(); diffNode(x, y, tally, 1); put(y, x, y); };
-      const gone = (x) => { const y = now.doc.importNode(x, true); markDeleted(y, tally); put(y, x, null); };
+      const gone = (x) => { const y = now.doc.importNode(x, true); goneFrom.set(y, x); markDeleted(y, tally); put(y, x, null); };
       const came = (y) => { markInserted(y, tally); put(y, null, y); };
 
       let bi = 0, ai = 0, dels = [], inss = [];
@@ -7540,10 +7807,11 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       const flush = () => {
         const [xs, ys] = mdCutLists(dels, inss, nth);
         let i = 0, j = 0;
-        for (const [x, y, n, m] of mdRecut(xs, ys)) {
+        const one = (list) => { nth.set(list[0], list.map((el) => nth.get(el)).join('+')); return oneParagraph(list); };
+        for (const [x, y, n, m] of recut(xs, ys)) {
           between(xs.slice(i, x), ys.slice(j, y));
           i = x + n; j = y + m;
-          pair(mdOneParagraph(xs.slice(x, i), nth), mdOneParagraph(ys.slice(y, j), nth));
+          pair(one(xs.slice(x, i)), one(ys.slice(y, j)));
         }
         between(xs.slice(i), ys.slice(j));
         dels = []; inss = [];
@@ -7566,10 +7834,10 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         if (box.parentNode !== el) box.append(...el.childNodes);
         return box;
       }));
+      settleMoves(now.doc, tally, mdTellUnseen);
       unwrapRuns(now.doc);
       normalizeTables(now.doc);
-      // The language of a code block is not on the page.
-      now.doc.querySelectorAll('[data-diff-attr="class"]').forEach((el) => el.removeAttribute('data-diff-attr'));
+      mdTellUnseen(now.doc.body);
       return now.doc;
     }
 
@@ -8532,7 +8800,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         };
         kids.forEach(c => {
           if (isHtmlOutOfLine(c)) { collectHtmlSyncBeside(c, depth, state); return; }
-          const kind = c.getAttribute('data-diff-block') || (c.hasAttribute('data-diff-moved') ? 'ins' : '');
+          const kind = c.getAttribute('data-diff-block');
           if (!kind) close();
           else { run = run || { from: at() }; run[kind] = run[kind] || c; }
           collectHtmlSyncUnits(c, flow, depth, state);
@@ -8609,23 +8877,16 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       // Which row of the one table stands beside which row of the other. Rows removed and rows
       // added at the same place stand beside each other as well.
       function numberTableRows(table) {
-        const walker = table.ownerDocument.createTreeWalker(table, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_COMMENT);
         let next = 0, run = null;
         const close = () => { if (run) next += Math.max(run.was, run.now); run = null; };
-        while (walker.nextNode()) {
-          const n = walker.currentNode, slot = n.nodeType === 8;
-          if (slot ? n.data.indexOf(RUN_MARK + MOVE_MARK) !== 0 : n.localName !== 'tr') continue;
-          if (n.parentElement.closest('table') !== table) continue;
-          // Where a row that moved stood before (returnMoved).
-          const row = slot ? table.ownerDocument.querySelector('[data-diff-moved="' + n.data.slice((RUN_MARK + MOVE_MARK).length) + '"]') : n;
-          if (!row || row.localName !== 'tr') continue;
-          const mark = n.parentElement === table || slot ? row : row.closest('[data-diff-block],[data-diff-moved],table');
-          const kind = mark === table ? null : mark.getAttribute('data-diff-block');
-          const side = slot || kind === 'del' ? 'was' : kind === 'ins' || mark.hasAttribute('data-diff-moved') ? 'now' : '';
-          if (!side) { close(); row.setAttribute('data-sync-row', next++); continue; }
-          if (!run || run.parent !== n.parentNode) { close(); run = { parent: n.parentNode, was: 0, now: 0 }; }
-          row.setAttribute(slot ? 'data-sync-row-was' : 'data-sync-row', next + run[side]++);
-        }
+        table.querySelectorAll('tr').forEach((row) => {
+          if (row.closest('table') !== table) return;
+          const mark = row.closest('[data-diff-block],table');
+          const side = mark === table ? '' : mark.getAttribute('data-diff-block') === 'del' ? 'was' : 'now';
+          if (!side) { close(); row.setAttribute('data-sync-row', next++); return; }
+          if (!run || run.parent !== row.parentNode) { close(); run = { parent: row.parentNode, was: 0, now: 0 }; }
+          row.setAttribute('data-sync-row', next + run[side]++);
+        });
         close();
       }
 
@@ -8804,7 +9065,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         styleEl.setAttribute('data-diff-tool', 'marks');
         styleEl.textContent = buildDiffCss(resolveDiffBase(newDoc));
         // A side that has no marks of its own steps back all the same when the other one has.
-        const any = !!newDoc.body.querySelector('[data-diff],[data-diff-block],[data-diff-attr],[data-diff-value],[data-diff-moved]');
+        const any = !!newDoc.body.querySelector('[data-diff],[data-diff-block],[data-diff-attr],[data-diff-value]');
         styleEl.toggleAttribute('data-diff-any', any);
         newDoc.head.appendChild(styleEl);
 
@@ -8844,6 +9105,8 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         // both sides.
         let left = stripHtmlSide(merged, CAME_SELECTOR, { head: oldHead, css: oldCss, any });
         let right = stripHtmlSide(merged, GONE_SELECTOR, null);
+        dropGoneBreaks(newDoc.body);
+        cutParagraphs(newDoc.body);
         dropBare(newDoc);
         setOldBesideNew(newDoc.body);
         let single = dropSwapMarks(written());
@@ -8873,8 +9136,6 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       // panes are given the marked document directly.
       const RUNS_SCRIPTS = /<script[\s>]|<[^>]+\son[a-z]+\s*=/i;
       const LIVE_WAIT_MS = 10000; // a page that has not reported by then is shown with its scripts taken out
-      const GONE_SELECTOR = '[data-diff-block="del"], del[data-diff="del"], [data-diff-pad]';
-      const CAME_SELECTOR = '[data-diff-block="ins"], ins[data-diff="ins"], [data-diff-pad], [data-diff-merged]';
 
       function livePage(html) {
         const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -8955,41 +9216,8 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
 
       // The comments that bracket content the before pane swaps (see stashRun).
       function dropSwapMarks(html) {
-        return html.replace(new RegExp('<!--/?' + RUN_MARK + '(?:' + MOVE_MARK + ')?\\d+-->', 'g'), '');
+        return html.replace(new RegExp('<!--/?' + RUN_MARK + '\\d+-->', 'g'), '');
       }
-      // Put the before document's own nodes back between those comments.
-      function swapLeftRuns(doc) {
-        const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_COMMENT);
-        const starts = [];
-        for (let c; (c = walker.nextNode());) if (c.data.indexOf(RUN_MARK) === 0 && c.data.indexOf(MOVE_MARK) < 0) starts.push(c);
-        const SYNC = ['data-sync-index', 'data-sync-flow', 'data-sync-depth', 'data-sync-flow-root', 'data-sync-loose', 'data-sync-box', 'data-sync-run', 'data-sync-row'];
-        starts.forEach(c => {
-          if (!doc.contains(c)) return; // inside content that was itself swapped or removed
-          const id = c.data.slice(RUN_MARK.length), run = leftRuns[Number(id)];
-          const end = '/' + RUN_MARK + id;
-          while (c.nextSibling && !(c.nextSibling.nodeType === 8 && c.nextSibling.data === end)) c.nextSibling.remove();
-          // The left/right height alignment finds counterparts by these numbers.
-          run.pairs.forEach(([now, was]) => SYNC.forEach(a => { if (now.hasAttribute(a)) was.setAttribute(a, now.getAttribute(a)); }));
-          if (c.nextSibling) c.nextSibling.remove();
-          c.replaceWith(doc.importNode(run.nodes, true));
-        });
-      }
-
-      // Put every element that moved back where the before document has it (markMoved).
-      function returnMoved(doc) {
-        const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_COMMENT);
-        const slots = [];
-        for (let c; (c = walker.nextNode());) if (c.data.indexOf(RUN_MARK + MOVE_MARK) === 0) slots.push(c);
-        slots.forEach(c => {
-          const el = doc.querySelector('[data-diff-moved="' + c.data.slice((RUN_MARK + MOVE_MARK).length) + '"]');
-          if (!el || el.contains(c)) { c.remove(); return; }
-          // Its place in the page differs between the panes, so the two are not lined up.
-          [el].concat(Array.from(el.querySelectorAll('*'))).forEach(n => ['data-sync-index', 'data-sync-flow', 'data-sync-depth', 'data-sync-flow-root', 'data-sync-box', 'data-sync-run', 'data-sync-row'].forEach(a => n.removeAttribute(a)));
-          if (el.hasAttribute('data-sync-row-was')) el.setAttribute('data-sync-row', el.getAttribute('data-sync-row-was'));
-          c.replaceWith(el);
-        });
-      }
-
       // Reparse single and remove what belongs to the other side. The after pane is then
       // the after document plus marks. For the before pane (`before` given) everything the
       // merged document holds only in its after form is put back:
@@ -9000,39 +9228,15 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       //  4. data-diff-old-tag: h2 back to h3, ol back to ul.
       //  5. data-diff-old-id: a deleted block cedes its id to the new side in the merged
       //     document; here the new side is gone, and in-page links need the id again.
-      //  6. an element that moved as well as changed: back to its old place.
-      //  7. the <head>, with a mark stylesheet mixed for the before document's background.
+      //  6. the <head>, with a mark stylesheet mixed for the before document's background.
+      // And paragraphs that were compared as one are cut again (`boxed`: see cutParagraphs).
       // Nothing else is removed. An element that ends up empty is empty in its document --
       // a list about to be filled, a chart's box -- and belongs there.
-      function stripHtmlSide(html, selector, before) {
+      function stripHtmlSide(html, selector, before, boxed) {
         const doc = new DOMParser().parseFromString(before ? html : dropSwapMarks(html), 'text/html');
-        doc.body.querySelectorAll(selector).forEach(el => el.remove());
-        if (before) {
-          swapLeftRuns(doc);
-          returnMoved(doc);
-          doc.querySelectorAll('[data-diff-attr-old]').forEach(el => {
-            let oldValues;
-            try { oldValues = JSON.parse(el.getAttribute('data-diff-attr-old')); }
-            catch (e) { return; } // a malformed payload must not throw and abort the whole render
-            if (!oldValues || typeof oldValues !== 'object') return;
-            Object.keys(oldValues).forEach(name => {
-              const v = oldValues[name];
-              if (v === null) el.removeAttribute(name); else putAttribute(el, name, v);
-            });
-          });
-          doc.querySelectorAll('[data-diff-old-value]').forEach(el => {
-            el.textContent = el.getAttribute('data-diff-old-value');
-          });
-          doc.querySelectorAll('[data-diff-old-tag]').forEach(el => {
-            const was = doc.createElementNS(el.namespaceURI, el.getAttribute('data-diff-old-tag'));
-            Array.from(el.attributes).forEach(a => putAttribute(was, a.name, a.value));
-            while (el.firstChild) was.appendChild(el.firstChild);
-            el.replaceWith(was);
-          });
-          doc.body.querySelectorAll('[data-diff-old-id]').forEach(el => {
-            const oldId = el.getAttribute('data-diff-old-id');
-            if (oldId) el.setAttribute('id', oldId);
-          });
+        if (!before) doc.body.querySelectorAll(selector).forEach(el => el.remove());
+        else {
+          backToBefore(doc);
           doc.head.innerHTML = before.head;
           const css = doc.createElement('style');
           css.setAttribute('data-diff-tool', 'marks');
@@ -9040,6 +9244,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
           css.textContent = before.css;
           doc.head.appendChild(css);
         }
+        cutParagraphs(doc.body, boxed);
         dropBare(doc);
         // Stamp which pane this is. The two panes are filtered out of one merged document, and
         // what differs without having gone or come (an attribute, a chosen option) is on both:
@@ -9056,19 +9261,25 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         Array.from(pane.children).forEach((el, i) => { el.dataset.syncIndex = String(i); });
       }
 
-      const MD_CHANGED = 'ins[data-diff], del[data-diff], [data-diff-block], [data-diff-moved], [data-diff-attr], [data-md-frame]';
-      // Paragraphs that were compared as one (mdRecut) are paragraphs again, in one box: the block
-      // across from them is one paragraph.
-      function cutParagraphs(body) {
-        body.querySelectorAll('br[data-md-para]').forEach((br) => {
-          const p = br.closest('p');
-          if (p.parentNode === body) {
-            const box = body.ownerDocument.createElement('div');
+      const MD_CHANGED = 'ins[data-diff], del[data-diff], [data-diff-block], [data-diff-attr], [data-md-frame]';
+      // Paragraphs that were compared as one (recut) are paragraphs again. The block across from them
+      // may be one paragraph: they are put in one box (`boxed`), or say that they go on with the one
+      // before them (data-sync-more).
+      function cutParagraphs(body, boxed) {
+        const doc = body.ownerDocument;
+        body.querySelectorAll('br[' + PARA + ']').forEach((br) => {
+          const p = br.closest('p'), mark = br.parentNode;
+          if (!p) { br.remove(); return; }
+          if (boxed && p.parentNode === body) {
+            const box = doc.createElement('div');
             ['data-md-from', 'data-sync-index'].forEach((k) => { box.setAttribute(k, p.getAttribute(k)); p.removeAttribute(k); });
             p.replaceWith(box);
             box.append(p);
           }
-          const range = body.ownerDocument.createRange(), next = p.cloneNode(false), mark = br.parentNode;
+          const next = doc.createElement('p'), range = doc.createRange();
+          ['data-diff-block', 'data-diff-row'].forEach((k) => { if (p.hasAttribute(k)) next.setAttribute(k, p.getAttribute(k)); });
+          JSON.parse(br.getAttribute(PARA) || '[]').forEach(([name, value]) => putAttribute(next, name, value));
+          if (p.matches('[data-sync-index], [data-sync-more]')) next.setAttribute('data-sync-more', '');
           range.setStartAfter(br);
           range.setEndAfter(p.lastChild);
           next.append(range.extractContents());
@@ -9079,6 +9290,8 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
           p.after(next);
         });
       }
+      // In the single column a break that went is only a sign.
+      function dropGoneBreaks(body) { body.querySelectorAll('del br[' + PARA + ']').forEach((br) => br.remove()); }
       // The Markdown View's three documents -- both sides in one, before, after -- as HTML text.
       function markdownPanes(bHtml, aHtml) {
         const doc = mdMerged(bHtml, aHtml), body = (html) => new DOMParser().parseFromString('<!DOCTYPE html>' + html, 'text/html').body;
@@ -9086,7 +9299,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         // A box around whole blocks that is only aligned otherwise, say: not one word in it is another,
         // so none takes a colour. Its content just does not step back.
         doc.querySelectorAll('[data-diff-attr]').forEach((el) => {
-          if (el.matches('ul, ol, details, [data-diff-block], [data-diff-moved]')) return;
+          if (el.matches('ul, ol, details, [data-diff-block]')) return;
           if (!el.matches('table, thead, tbody, tfoot, tr') && !Array.from(el.children).some((c) => c.matches('p, div, h1, h2, h3, h4, h5, h6, ul, ol, dl, table, pre, blockquote, details, section, article, center'))) return;
           el.removeAttribute('data-diff-attr');
           if (!el.querySelector(MD_CHANGED)) el.setAttribute('data-md-frame', '');
@@ -9097,23 +9310,22 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
           Array.from(t.rows).forEach((tr) => { if (!tr.hasAttribute('data-diff-block')) tr.setAttribute('data-md-row', String(++n)); });
         });
         // So are an item and a block of code both sides have.
-        const both = (sel, name) => Array.from(doc.querySelectorAll(sel)).filter((el) => !el.closest('[data-diff-block], [data-diff-moved]')).forEach((el, i) => el.setAttribute(name, String(i)));
+        const both = (sel, name) => Array.from(doc.querySelectorAll(sel)).filter((el) => !el.closest('[data-diff-block]')).forEach((el, i) => el.setAttribute(name, String(i)));
         both('li', 'data-md-item');
         both('pre', 'data-md-code');
         // A folded part with a change in it is unfolded: folded, nothing would tell.
-        doc.querySelectorAll('details').forEach((d) => { if (d.closest('[data-diff-block], [data-diff-moved]') || Array.from(d.querySelectorAll(MD_CHANGED)).some((m) => !m.closest('summary'))) d.setAttribute('data-md-unfold', ''); });
+        doc.querySelectorAll('details').forEach((d) => { if (d.closest('[data-diff-block]') || Array.from(d.querySelectorAll(MD_CHANGED)).some((m) => !m.closest('summary'))) d.setAttribute('data-md-unfold', ''); });
         const html = doc.documentElement.outerHTML;
         const single = body(dropSwapMarks(html));
-        const left = body(stripHtmlSide(html, CAME_SELECTOR, { head: '', css: '', any: false }));
-        const right = body(stripHtmlSide(html, GONE_SELECTOR, null));
-        leftRuns = null; swappedUnits = null; idMoves = null;
+        const left = body(stripHtmlSide(html, CAME_SELECTOR, { head: '', css: '', any: false }, true));
+        const right = body(stripHtmlSide(html, GONE_SELECTOR, null, true));
+        leftRuns = null; leftTwins = null; swappedUnits = null; idMoves = null;
+        dropGoneBreaks(single);
+        cutParagraphs(single, true);
         dropBare(single.ownerDocument);
         setOldBesideNew(single);
         showOldBesideNew(single, left);
         [single, left, right].forEach((b) => b.querySelectorAll('[data-md-unfold]').forEach((d) => d.setAttribute('open', '')));
-        // In the single column a break that went is only a sign.
-        single.querySelectorAll('del br[data-md-para]').forEach((br) => br.remove());
-        [single, left, right].forEach(cutParagraphs);
         return { single: single.innerHTML, left: left.innerHTML, right: right.innerHTML };
       }
       // In the single column, what has no words to stand beside the new ones: a box as it was
@@ -9138,7 +9350,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
           const box = doc.createElement('span');
           box.className = 'md-pic';
           box.dataset.kind = kind || 'ins';
-          box.dataset.said = kind === 'del' ? '削除' : kind ? '追加' : '後';
+          box.dataset.said = !kind ? '後' : el.closest('[data-diff-block]') && el.closest('[data-diff-block]').hasAttribute('data-diff-moved') ? '移動' : kind === 'del' ? '削除' : '追加';
           el.replaceWith(box);
           box.append(el);
           if (kind) return;
@@ -9167,7 +9379,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         const marks = view.querySelectorAll(MD_CHANGED);
         if (!marks.length) return; // nothing changed: the page stays as it is
         const holds = new Set();
-        const byMarker = (el) => el.matches('ul, ol, details') && !el.matches('[data-diff-block], [data-diff-moved]');
+        const byMarker = (el) => el.matches('ul, ol, details') && !el.matches('[data-diff-block]');
         marks.forEach((m) => {
           for (let n = byMarker(m) ? m : m.parentElement; n && n !== view && !holds.has(n); n = n.parentElement) holds.add(n);
           if (byMarker(m)) Array.from(m.children).forEach((c) => { if (c.matches('li, summary')) holds.add(c); });
@@ -9830,7 +10042,9 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
           let cursor = lo;
           for (const i of sibs){
             if (!nodes[i].text) continue;
-            const at = findJumpLine(lines, bare, nodes[i].text, cursor, hi);
+            // What goes on with the paragraph before it may stand on the same line, as one with it.
+            const from = nodes[i].more && cursor > lo ? cursor - 1 : null;
+            const at = findJumpLine(lines, bare, nodes[i].text, from === null ? cursor : from, hi) ?? from;
             if (at === null) continue;
             line[i] = at + 1;
             cursor = at + 1;
@@ -9948,7 +10162,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         range.setEnd(spot[0], spot[1]);
         const part = range.cloneContents();
         if (!code && part.querySelector('ul, ol, table, pre, blockquote')) return line;
-        part.querySelectorAll(other + ', [data-align-spacer]').forEach((n) => n.remove());
+        part.querySelectorAll(other + ', [data-align-spacer], [data-md-note]').forEach((n) => n.remove());
         const breaks = Array.from(leaf.twin.querySelectorAll('br')).slice(0, part.querySelectorAll('br').length).filter((br) => br.hasAttribute('data-line')).length;
         return line + code + part.textContent.split('\n').length - 1 + breaks;
       }
@@ -10101,8 +10315,8 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         if (!frame) return;
         const side = frame === htmlDiffFrameLeft ? 'before'
           : frame === htmlDiffFrameRight ? 'after' : null;
-        const parents = Array.isArray(data.parent) ? data.parent : [];
-        const nodes = (texts) => Array.from(Array.isArray(texts) ? texts : [], (t, i) => ({ text: typeof t === 'string' ? t : '', parent: parents[i] < i ? parents[i] : -1 })); // a parent comes before its children
+        const parents = Array.isArray(data.parent) ? data.parent : [], more = Array.isArray(data.more) ? data.more : [];
+        const nodes = (texts) => Array.from(Array.isArray(texts) ? texts : [], (t, i) => ({ text: typeof t === 'string' ? t : '', parent: parents[i] < i ? parents[i] : -1, more: more[i] === true })); // a parent comes before its children
         const beforeLines = side === 'after' ? null
           : resolveJumpTree(nodes(data.before), beforeModel ? beforeModel.getValue() : '');
         const afterLines = side === 'before' ? null
@@ -10217,7 +10431,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       function mdTocStripText(el, selector) {
         if (el.matches(selector)) return '';
         const clone = el.cloneNode(true);
-        clone.querySelectorAll(selector).forEach((n) => n.remove());
+        clone.querySelectorAll(selector + ', [data-md-note]').forEach((n) => n.remove());
         return (clone.textContent || '').replace(/\s+/g, ' ').trim();
       }
       const mdTocBeforeText = (el) => mdTocStripText(el, MD_TOC_INS_SEL); // strip ins (the added part) = the before form
@@ -10236,7 +10450,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         const w = { ins: 0, del: 0, keep: 0 };
         const walk = (node, side) => {
           if (node.nodeType === 3) { w[side] += mdTocWeight(node.nodeValue); return; }
-          if (node.nodeType !== 1) return;
+          if (node.nodeType !== 1 || node.hasAttribute('data-md-note')) return;
           // ins/del are assumed never to nest, but giving priority to whichever side
           // was decided at the outer level means we still never double-count even if they do nest.
           let s = side;
@@ -10318,7 +10532,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
             // like something was deleted -- and in practice, someone actually pointed out that it looked that way.
             const ins = mdTocHasSide(sec.members, MD_TOC_INS_SEL);
             const del = mdTocHasSide(sec.members, MD_TOC_DEL_SEL);
-            const other = mdTocHasSide(sec.members, '[data-diff-attr], [data-diff-moved]'); // a link's address, a level
+            const other = mdTocHasSide(sec.members, '[data-diff-attr], [data-md-note]'); // a level, a link's address
             status = (ins && del) || other ? 'mod' : ins ? 'add' : del ? 'del' : 'none';
           }
           // Even when the heading text itself changed, only show the after text (only
