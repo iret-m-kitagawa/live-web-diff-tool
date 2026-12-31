@@ -1601,7 +1601,7 @@
     // leftovers that have to go. So hunks less than a clause apart are joined, and what then still
     // stands between them is text that stayed. null where nothing worth keeping is left.
     const STAY_WEIGHT = 12, STAY_SHARE = 0.2;
-    function joinScattered(hunks, a, b){
+    function joinScattered(hunks, a, b, labelled){
       const out = [];
       hunks.forEach((h) => {
         const last = out[out.length - 1];
@@ -1609,7 +1609,7 @@
       });
       const all = Math.max(textWeight(a, 0, a.length), textWeight(b, 0, b.length));
       const kept = textWeight(a, 0, a.length) - out.reduce((n, h) => n + textWeight(a, h.i0, h.i1), 0);
-      return kept >= Math.max(STAY_WEIGHT, all * STAY_SHARE) ? out : null;
+      return kept >= Math.max(STAY_WEIGHT, all * STAY_SHARE) || (out.length === 1 && out[0].i0 > 0 && out[0].i0 < a.length && labelled(out[0].i0)) ? out : null;
     }
 
     // A replacement takes whole words: 管理者 -> 利用者, not 管理 -> 利用 before a shared 者.
@@ -2471,7 +2471,7 @@
         : HEADING_TAGS.has(newEl.tagName) ? HEADING_REPLACE_RATIO : REPLACE_RATIO;
       const scattered = twoSided && share > limit && (limit < REPLACE_RATIO || !tidy);
       const wide = !scattered || limit < REPLACE_RATIO || newEl.tagName === 'OPTION' ? null
-        : pre ? bySentence : joinScattered(hunks, a, b); // in code a line that stayed is a line that stayed
+        : pre ? bySentence : joinScattered(hunks, a, b, (i) => apart(a[i - 1]) || O.wraps.some((w) => O.span.get(w)[0] === a[0].s && O.span.get(w)[1] === a[i].s)); // in code a line that stayed is a line that stayed
       if (wide) hunks = wide;
       else if (newEl.tagName === 'OPTION' || scattered){
         const parent = newEl.parentNode;
@@ -3701,7 +3701,7 @@
 
     // For the old document and the new one: Map of what a block says -> the block, or null if several say it.
     // Kept by the kind of block, and by the letters alone: an item may be a card or a row somewhere else.
-    let saidBy = null;
+    let saidBy = null, partsBy = null;
     const SAID_MAX = 8000; // of longer ones the parts are looked at
     const lettersOf = (t) => t.replace(/[^\p{L}\p{N}]+/gu, ''), isPiece = (el) => /^(li|tr)$/.test(el.localName) || (TAG_FAMILY[el.tagName] === 'box' && !!el.className);
     const readSaid = (root) => {
@@ -3721,6 +3721,75 @@
       return said;
     };
 
+    // What a part of a document goes by: a heading, a term, a line in bold, the first cell of a row, what
+    // stands before the list inside an item.
+    const isTitle = (el) => HEADING_TAGS.has(el.tagName) || /^(dt|caption|legend|summary)$/.test(el.localName)
+      || ((/^t[dh]$/.test(el.localName) || (el.localName === RUN_TAG && !!el.nextElementSibling)) && !el.previousElementSibling)
+      || (el.localName === 'p' && el.children.length === 1 && /^(strong|b)$/.test(el.firstElementChild.localName) && norm(el.textContent) === norm(el.firstElementChild.textContent));
+    // Every element with what it says and all of its kind that come under the same name. (Read beforehand:
+    // what is gone gets written into the new document.)
+    const readParts = (root) => {
+      const parts = new Map(), of = new Map(), times = new Map();
+      let head = '', name = '', label = '';
+      root.querySelectorAll('*').forEach((el) => {
+        const says = SKIP_TAGS.has(el.tagName) ? '' : norm(el.textContent);
+        if (!says || says.length > SAID_MAX) return;
+        const under = el.localName === 'tr' ? head : name, key = under + ' ' + (TAG_FAMILY[el.tagName] || el.tagName), list = parts.get(key) || [], x = { el, says, label, key, list, at: list.length };
+        if (!list.length) parts.set(key, list);
+        list.push(x);
+        of.set(el, x);
+        if (!isTitle(el)) return;
+        label = /^(dt|td|th)$/.test(el.localName) || el.localName === RUN_TAG ? says : '';
+        const full = label ? head + ' ' + says : says;
+        times.set(full, (times.get(full) || 0) + 1);
+        name = full + ' ' + times.get(full);
+        if (!label) head = name;
+      });
+      return { parts, of };
+    };
+    // Three words in four are the same. (No more than so many may differ: beyond that nothing is searched for.)
+    const mostly = (a, b) => {
+      const enough = (n) => n * 4 >= Math.max(a.length, b.length) * 3;
+      if (!enough(Math.min(a.length, b.length)) || !enough(b.filter((t) => a.includes(t)).length)) return false;
+      const ops = diffSeq(a, b, 400);
+      return !!ops && enough(ops.reduce((n, o) => n + (o.op === 0 ? o.items.length : 0), 0));
+    };
+    // (Both kept: the same part is held against many.)
+    const termsOf = (x) => x.terms || (x.terms = tokenize(x.says).filter((t) => t.trim()));
+    const calledOf = (x) => x.called || (x.called = [x.el.querySelector(NAMED), x.el.childElementCount > 1 && x.el.firstElementChild].map((el) => (el ? norm(el.textContent) : '')));
+    const ABOUT = /^(は|が|も|是|is|are|was|were|has|have|will|must)$/i;
+
+    // The same but for a value or a word: 1 if most of the words are the same or what stands first in them,
+    // 2 if what they are about is: the label, or what a sentence of the same words says something about.
+    function wordedAlike(x, y){
+      if (!sameTagFamily(x.el, y.el)) return 0;
+      const [[p, k], [q, l]] = [x, y].map(calledOf);
+      if (p !== q) return 0;
+      const [a, b] = [x, y].map(termsOf), first = k && k === l ? 1 : 0;
+      let i = 0;
+      while (i < a.length && a[i] === b[i]) i++;
+      if (i > 1 && /^[:\uff1a=\uff1d]$/.test(a[i - 1])) return 2;
+      if ((!first && x.el.localName === 'tr') || !mostly(a, b)) return first; // (the rows of a table are worded alike)
+      return i > 1 && (first || a.slice(1, i).some((t) => ABOUT.test(t))) ? 2 : 1; // ("server 3" and "server 17" only start alike)
+    }
+    // Of parts worded alike each may say today what the next one said before, and nothing went anywhere: so it is if
+    // both where it stood and where it stands something of the kind is there in the other document too, saying something new.
+    // (One end is enough if the two are about the same: the other part may be gone, or have lost its line.)
+    function reworded(was, now){
+      const [mine, yours] = partsBy || [], x = mine && mine.of.get(was), y = yours && yours.of.get(now);
+      if (!x || !y) return false;
+      const nest = (z, by) => { const all = [z]; for (let el = z.el; el.childElementCount === 1 && (z = by.of.get(el = el.firstElementChild)) && z.says === all[0].says;) all.push(z); return all; };
+      let pair = [x, y];
+      nest(x, mine).forEach((v) => nest(y, yours).forEach((w) => { if (sameTagFamily(v.el, w.el)) pair = [v, w]; })); // the item, not the list it is all of
+      const alike = (v, w) => !v || v.says === w.says || wordedAlike(v, w) > 0;
+      const ends = pair.map((z, side) => {
+        const there = (side ? mine : yours).parts.get(z.key) || [], near = there.length > 40 ? there.slice(Math.max(0, z.at - 3), z.at + 4) : there;
+        return Math.max(0, ...near.map((o) => (o === pair[1 - side] ? 0 : o.says === z.says ? 1 // (it is still there)
+          : (there.length === z.list.length && o.at === z.at && [-1, 1].every((d) => alike(z.list[z.at + d], there[z.at + d]))) || !z.list.some((other) => other.says === o.says) ? wordedAlike(z, o) : 0)));
+      });
+      return ends.includes(2) || (ends.includes(1) && !!x.label && x.label === y.label) || !ends.includes(0);
+    }
+
     // What stands word for word in another run went there: it did not turn into what has its place now.
     // Neither did what only one block says, in either document, if that one is in another list or column now.
     function wentElsewhere(groups){
@@ -3732,7 +3801,8 @@
           if (!long && !isPiece(el)) return;
           (long ? [childKey(el), lettersOf(el.textContent)] : [lettersOf(el.textContent)]).forEach((k) => {
             const twin = far.get(k);
-            if (twin && near.get(k) && (long || isPiece(twin)) && !theirs.some((x) => x.contains(twin) || twin.contains(x))) away.add(el); // (in a box of its own now it is still here)
+            if (twin && near.get(k) && (long || isPiece(twin)) && !theirs.some((x) => x.contains(twin) || twin.contains(x)) // (in a box of its own now it is still here)
+              && !(mine === g.del ? reworded(el, twin) : reworded(twin, el))) away.add(el);
           });
         }));
       });
@@ -3744,7 +3814,7 @@
       }));
       if (there.size) groups.forEach((g, gi) => g.del.forEach((el) => {
         const l = there.get(childKey(el)), k = l ? l.findIndex(([gj]) => gj !== gi) : -1;
-        if (k >= 0){ away.add(el); away.add(l.splice(k, 1)[0][1]); }
+        if (k >= 0 && !reworded(el, l[k][1])){ away.add(el); away.add(l.splice(k, 1)[0][1]); }
       }));
       return away;
     }
@@ -3954,7 +4024,8 @@
           if (c.tagName === 'TD' || c.tagName === 'TH') ok.push(norm(c.textContent));
         for (let c = newHead.firstElementChild; c; c = c.nextElementSibling)
           if (c.tagName === 'TD' || c.tagName === 'TH') nk.push(norm(c.textContent));
-        const ops = ok.length && nk.length ? diffSeq(ok, nk, 20000) : null;
+        const keyed = (tr) => tr.firstElementChild.localName === 'th' && !!tr.querySelector(':scope > td'), ops = !ok.length || !nk.length ? null
+          : ok.length === nk.length && keyed(oldHead) && keyed(newHead) ? [{ op: 0, items: nk }] : diffSeq(ok, nk, 20000); // (a table of names and values has no row of headings)
         if (ops){
           const cols = [];
           let oi = 0, ni = 0;
@@ -4313,6 +4384,63 @@
       return out;
     }
 
+    // Of two parts under the same heading, the one that came or went starts with the first heading, not after it.
+    function fromItsHeading(ops, olds, news, keyOf){
+      let i = 0, j = 0;
+      (ops || []).forEach((run, k) => {
+        const list = run.op === 1 ? news : olds, at = run.op === 1 ? j : i, n = run.items.length, back = ops[k - 1], on = ops[k + 1];
+        if (run.op !== 1) i += n;
+        if (run.op !== -1) j += n;
+        if (!run.op || !back || back.op || !on || on.op || HEADING_TAGS.has(list[at].tagName)) return;
+        let up = 0;
+        while (up < back.items.length && up < n && keyOf(list[at - 1 - up]) === keyOf(list[at + n - 1 - up])) if (HEADING_TAGS.has(list[at - 1 - up++].tagName)){
+          on.items.unshift(...back.items.splice(-up));
+          run.items = list.slice(at - up, at - up + n);
+          i -= up; j -= up;
+          return;
+        }
+      });
+      return ops;
+    }
+
+    // The children of two elements lined up. Where both have the same headings in the same order, each part is held
+    // against its own, whatever the next one says now. So it is with parts that came or went in between, unless the
+    // headings only count: then those behind may have changed their number.
+    function lineUp(olds, news, keyOf){
+      const whole = (x, y) => fromItsHeading(holdTogether(diffSeq(x.map(keyOf), y.map(keyOf), 20000), x, y), x, y, keyOf);
+      let p = olds.filter(isTitle), q = news.filter(isTitle);
+      const agree = () => p.length === q.length && p.every((el, k) => keyOf(el) === keyOf(q[k]));
+      if (!agree()){
+        const [x, y] = [p, q].map((list) => { const m = new Map(); list.forEach((el) => m.set(keyOf(el), !m.has(keyOf(el)))); return m; }), once = (el) => x.get(keyOf(el)) && y.get(keyOf(el));
+        p = p.filter(once);
+        q = q.filter(once);
+        const bare = p.map((el) => norm(el.textContent).replace(/[\d\s.]+/g, ''));
+        if (!agree() || new Set(bare).size < bare.length) p = [];
+      }
+      if (p.length < 2) return whole(olds, news);
+      const out = [], upTo = (list) => { const n = list.findIndex(isTitle); return n < 0 ? list.length : n; };
+      const alike = (el, other) => {
+        if (el.tagName !== other.tagName || el.childElementCount !== other.childElementCount) return false;
+        if (el.childElementCount && /^(ul|ol|dl|table|thead|tbody|div|section|article)$/.test(el.localName)) return Array.from(el.children).every((c, m) => alike(c, other.children[m]));
+        const [a, b] = partsBy ? [partsBy[0].of.get(el), partsBy[1].of.get(other)] : [];
+        return a && b ? a.says === b.says || wordedAlike(a, b) > 0 : el.textContent === other.textContent;
+      };
+      let i = 0, j = 0;
+      for (let k = 0; k <= p.length; k++){
+        const x = olds.slice(i, k < p.length ? olds.indexOf(p[k], i) : undefined), y = news.slice(j, k < q.length ? news.indexOf(q[k], j) : undefined), n = upTo(x);
+        // What a heading that came or went has under it is not held against what the one before it has, if that has the same parts still.
+        const own = n > 0 && n === upTo(y) && Math.max(x.length, y.length) > n && x.slice(0, n).every((el, m) => alike(el, y[m]));
+        for (const [v, w] of own ? [[x.slice(0, n), y.slice(0, n)], [x.slice(n), y.slice(n)]] : [[x, y]]){
+          const ops = whole(v, w);
+          if (!ops) return null;
+          out.push(...ops, { op: 0, items: [] }); // (what differs in one is not taken together with what differs in the next)
+        }
+        if (k < p.length) out.push({ op: 0, items: [q[k]] });
+        i += x.length + 1; j += y.length + 1;
+      }
+      return out;
+    }
+
     // Paragraphs that were cut or joined: [from x, from y, how many of x, how many of y, which of them are
     // the pieces]. All of the pieces but one are found in the other paragraph word for word, the last at
     // least by and large. Between two of them there may be something new: a heading, a list.
@@ -4441,7 +4569,7 @@
       }
 
       const keyOf = /^(TABLE|TBODY)$/.test(newEl.tagName) && rowsRun(oldEl, newEl) ? rowKey : childKey;
-      const ops = holdTogether(diffSeq(oldKids.map(keyOf), newKids.map(keyOf), 20000), oldKids, newKids);
+      const ops = lineUp(oldKids, newKids, keyOf);
       if (!ops){ // when it's too large, settle for matching by position
         const m = Math.min(oldKids.length, newKids.length);
         for (let i = 0; i < m; i++) diffNode(oldKids[i], newKids[i], tally, depth + 1);
@@ -4946,6 +5074,7 @@
       headLeads = [oldDoc, newDoc].map(readLeads);
       idRuns = [oldDoc, newDoc].map(readIdRuns);
       saidBy = [oldDoc, newDoc].map((doc) => readSaid(doc.body));
+      partsBy = [oldDoc, newDoc].map((doc) => readParts(doc.body));
       diffAttributes(oldDoc.documentElement, newDoc.documentElement, tally);
       diffNode(oldDoc.body, newDoc.body, tally, 0);
       settleMoves(newDoc, tally, null);
@@ -8886,6 +9015,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       headLeads = [was.doc, now.doc].map(readLeads);
       idRuns = [was.doc, now.doc].map(readIdRuns);
       saidBy = [was.doc, now.doc].map((doc) => readSaid(doc.body));
+      partsBy = [was.doc, now.doc].map((doc) => readParts(doc.body));
       // Which block of either document each one is: a click on it leads back to the text (mdPlaces).
       const nth = new Map([was.blocks, now.blocks].flatMap((list) => list.map((el, i) => [el, i])));
       const put = (el, x, y) => { out.push(el); nth.set(el, (x ? nth.get(x) : '') + ',' + (y ? nth.get(y) : '')); };
@@ -8913,7 +9043,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         between(xs.slice(i), ys.slice(j));
         dels = []; inss = [];
       };
-      const runs = holdTogether(diffSeq(was.blocks.map((el) => el.outerHTML), now.blocks.map((el) => el.outerHTML)), was.blocks, now.blocks)
+      const runs = lineUp(was.blocks, now.blocks, (el) => el.outerHTML)
         || [{ op: -1, items: was.blocks }, { op: 1, items: now.blocks }]; // too much of it changed to search for what stayed
       const parts = [{ del: [], ins: [] }];
       let xi = 0, yi = 0;
@@ -9770,7 +9900,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
           rowEls = null;
           leftRuns = null;
           swappedUnits = null;
-          idMoves = headLeads = idRuns = saidBy = sheets = defs = null;
+          idMoves = headLeads = idRuns = saidBy = partsBy = sheets = defs = null;
           removeStage(oldStage && oldStage.frame);
           removeStage(newStage && newStage.frame);
         }
@@ -10446,7 +10576,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         const single = body(dropSwapMarks(html));
         const left = body(stripHtmlSide(html, CAME_SELECTOR, { head: '', css: '', any: false }, true));
         const right = body(stripHtmlSide(html, GONE_SELECTOR, null, true));
-        leftRuns = leftTwins = swappedUnits = idMoves = headLeads = idRuns = saidBy = null;
+        leftRuns = leftTwins = swappedUnits = idMoves = headLeads = idRuns = saidBy = partsBy = null;
         dropGoneBreaks(single);
         cutParagraphs(single, true);
         dropBare(single.ownerDocument);
