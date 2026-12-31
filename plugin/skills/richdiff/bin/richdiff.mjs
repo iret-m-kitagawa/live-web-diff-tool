@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 
 // --version の出力はここ。値は plugin/build.mjs が plugin.json の version から
 // 書き込むので、手で直さない（行の形も変えない）。
-const VERSION = '1.46.0';
+const VERSION = '1.46.1';
 
 // Node の下限。18 を下回ったら動かさない。
 // 18 と 20 はサポート切れなので --help / README では 22 以上を勧めるが、
@@ -37,6 +37,8 @@ const HELP_TEXT = `richdiff v${VERSION} — md / html の変更をブラウザ�
   --view auto|text|markdown|html   表示方法（既定 auto。拡張子から判定）
   --port <n>                       ポート番号（既定は毎回空きポートを探す）
   --no-open                        ブラウザを開かず URL だけ出す
+  --scripts                        文書が使う別ファイルの JavaScript も読み込む（既定は
+                                   読み込まない。信頼できる文書だけで使う）
   --server-timeout <秒>            無操作でサーバが終了するまでの秒数（既定 1800。
                                    スリープしていた時間は数えない）
   --version                        バージョンを表示
@@ -155,13 +157,13 @@ export function parseArgs(argv) {
     view: 'auto',
     port: null,
     noOpen: false,
+    scripts: false,
     serverTimeoutSec: 1800,
     help: false,
     version: false,
     // 親から切り離してサーバだけを動かすための内部モード。利用者は指定しない。
     internalServe: false,
     payloadFile: null,
-    token: null,
   };
 
   let i = 0;
@@ -225,6 +227,9 @@ export function parseArgs(argv) {
     } else if (a === '--no-open') {
       opts.noOpen = true;
       i += 1;
+    } else if (a === '--scripts') {
+      opts.scripts = true;
+      i += 1;
     } else if (a === '--server-timeout') {
       const v = argv[i + 1];
       const n = parseInt(v, 10);
@@ -236,9 +241,6 @@ export function parseArgs(argv) {
       i += 1;
     } else if (a === '--payload-file') {
       opts.payloadFile = argv[i + 1];
-      i += 2;
-    } else if (a === '--token') {
-      opts.token = argv[i + 1];
       i += 2;
     } else if (opts.mode === 'git' && !a.startsWith('-')) {
       opts.gitPaths.push(a);
@@ -451,18 +453,40 @@ function buildFromManifest(opts) {
   });
 }
 
+// ---- 動かすプログラム -------------------------------------------------------
+// PATH の絶対パスの中からだけ探す。作業フォルダに同じ名前のファイルが置かれていても、
+// それは動かさない（Windows は何もしないと作業フォルダを先に見る）。
+function onPath(name) {
+  for (const entry of (process.env.PATH || '').split(path.delimiter)) {
+    const dir = entry.replace(/^"(.*)"$/, '$1');
+    if (!path.isAbsolute(dir)) continue;
+    const file = path.join(dir, process.platform === 'win32' ? `${name}.exe` : name);
+    try {
+      fs.accessSync(file, fs.constants.X_OK);
+      if (fs.statSync(file).isFile()) return file;
+    } catch {
+      // ここには無い
+    }
+  }
+  return null;
+}
+
 // ---- git --------------------------------------------------------------------
 // 利用者の状態は変えない（読むコマンドだけを使い、index の更新もさせない）。
 // パスは文字どおりに扱う（* や : で始まる名前があるため）。
+// リポジトリの中に置かれた別のリポジトリの設定は読まない（設定に書かれたプログラムが動くため）。
+let gitPath;
 function git(cwd, args, input) {
-  const r = spawnSync('git', args, {
+  if (gitPath === undefined) gitPath = onPath('git');
+  if (!gitPath) throw new Error('git が見つかりません');
+  const r = spawnSync(gitPath, ['-c', 'safe.bareRepository=explicit', ...args], {
     cwd,
     input,
     maxBuffer: Infinity,
     env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_LITERAL_PATHSPECS: '1' },
   });
   if (r.error) {
-    throw new Error(r.error.code === 'ENOENT' ? 'git が見つかりません' : `git を実行できませんでした（${r.error.code}）`);
+    throw new Error(`git を実行できませんでした（${r.error.code}）`);
   }
   return r;
 }
@@ -683,6 +707,16 @@ function buildFromGit(opts) {
   return entries;
 }
 
+// 文書が使う別ファイルのスクリプト。http: などや / で始まるものは、もともと配らない。
+function localScripts(html) {
+  const names = new Set();
+  for (const [, a, b, c] of html.matchAll(/<script\b[^>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)) {
+    const name = (a ?? b ?? c).trim();
+    if (name && !/^(?:[a-z][a-z0-9+.-]*:|[/#?])/i.test(name)) names.add(name);
+  }
+  return [...names];
+}
+
 export function buildFiles(opts) {
   if (opts.modes.size > 1) throw new Error('--proposed / --git / --pair / --manifest はどれか 1 つだけ指定してください');
   if (opts.gitRevExplicit && opts.mode !== 'git') throw new Error('--rev は --git と一緒に指定してください');
@@ -694,11 +728,18 @@ export function buildFiles(opts) {
   else throw new Error('モードを 1 つ指定してください（--proposed / --git / --pair / --manifest）');
 
   const files = [];
+  const scripted = [];
   for (const entry of raw) {
     const texts = toTexts(entry);
     if (!texts) continue;
     const forced = entry.isLink && (!opts.view || opts.view === 'auto') ? 'text' : opts.view;
-    files.push({ ...resolveFile(texts, forced), serve: entry.serve });
+    const file = resolveFile(texts, forced);
+    files.push({ ...file, serve: entry.serve });
+    const names = file.view === 'html' && !opts.scripts ? localScripts(`${file.before}\n${file.after}`) : [];
+    if (names.length) scripted.push(`${shown(file.label)}（${names.slice(0, 3).map(shown).join('、')}${names.length > 3 ? ` ほか ${names.length - 3} 件` : ''}）`);
+  }
+  if (scripted.length) {
+    note(`別ファイルの JavaScript は読み込みません: ${scripted.join('、')}。それが描く部分は表示されません。信頼できる文書なら --scripts を付けてください。`);
   }
   return files;
 }
@@ -755,14 +796,10 @@ function openBrowser(url) {
   // 既定ブラウザで開く。失敗しても異常終了にはしない（URL は常に標準出力に出ているので、
   // それを人が拾えばよい）。
   try {
-    let child;
-    if (process.platform === 'darwin') {
-      child = spawn('open', [url], { stdio: 'ignore', detached: true });
-    } else if (process.platform === 'win32') {
-      child = spawn('cmd', ['/c', 'start', '""', url], { stdio: 'ignore', detached: true, shell: false });
-    } else {
-      child = spawn('xdg-open', [url], { stdio: 'ignore', detached: true });
-    }
+    const win = process.platform === 'win32';
+    const program = onPath(win ? 'cmd' : process.platform === 'darwin' ? 'open' : 'xdg-open');
+    if (!program) return;
+    const child = spawn(program, win ? ['/c', 'start', '""', url] : [url], { stdio: 'ignore', detached: true });
     child.on('error', () => {});
     child.unref();
   } catch {
@@ -771,7 +808,8 @@ function openBrowser(url) {
 }
 
 // ---- 文書の画像・CSS・フォント ---------------------------------------------
-// ここに無い拡張子は返さない。
+// ここに無い拡張子は返さない。スクリプトは --scripts のときだけ返す。他人の文書が
+// リポジトリの中のスクリプト（鍵を書いた設定など）を読み込み、外へ送れてしまうため。
 const ASSET_TYPES = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
@@ -790,6 +828,7 @@ const ASSET_TYPES = {
   '.ttf': 'font/ttf',
   '.otf': 'font/otf',
 };
+const isScript = (type) => type.startsWith('text/javascript');
 const assetType = (name) => ASSET_TYPES[path.extname(name).toLowerCase()];
 // 文書のリンクなどから直接開かれた SVG が、このツールのページとして動いて差分を読まないようにする。
 // 画像・CSS・フォントとして使われるときには効かない。
@@ -852,7 +891,7 @@ function runServer(opts) {
   const selfPath = fileURLToPath(import.meta.url);
   const webIndexPath = path.join(path.dirname(selfPath), '..', 'web', 'index.html');
 
-  let payload = { files: [], serve: [] };
+  let payload = { token: '', scripts: false, files: [], serve: [] };
   try {
     payload = JSON.parse(fs.readFileSync(opts.payloadFile, 'utf8'));
   } catch {
@@ -867,7 +906,7 @@ function runServer(opts) {
   // ブラウザに渡すのは files だけ（serve にはこの端末の絶対パスがある）
   const payloadJson = JSON.stringify({ files: payload.files });
 
-  const tokenOk = (t) => typeof t === 'string' && t.length > 0 && t === opts.token;
+  const tokenOk = (t) => typeof t === 'string' && t.length > 0 && t === payload.token;
   const hosts = [`127.0.0.1:${opts.port}`, `localhost:${opts.port}`];
   if (opts.port === 80) hosts.push('127.0.0.1', 'localhost');
 
@@ -920,10 +959,10 @@ function runServer(opts) {
     if (names.includes(null)) return text(res, 404, 'Not Found');
     const rel = names.join('/');
     const type = assetType(rel);
-    const data = type ? findAsset(serve, rel) : null;
+    const data = type && (payload.scripts || !isScript(type)) ? findAsset(serve, rel) : null;
     if (!data) return text(res, 404, 'Not Found');
-    // 文書は出どころを持たない frame で表示するので、フォントだけは CORS を許す
-    const cors = type.startsWith('font/') ? { 'Access-Control-Allow-Origin': '*' } : {};
+    // 文書は出どころを持たない frame で表示するので、フォントと module のスクリプトは CORS を許す
+    const cors = type.startsWith('font/') || isScript(type) ? { 'Access-Control-Allow-Origin': '*' } : {};
     return reply(res, 200, { 'Content-Type': type, 'Content-Security-Policy': ASSET_POLICY, ...cors }, data);
   };
 
@@ -992,7 +1031,8 @@ async function main(argv) {
   const token = randomUUID();
   const port = await pickPort(opts.port);
 
-  const payloadPath = path.join(os.tmpdir(), `richdiff-payload-${token}.json`);
+  // 合言葉（token）は子プロセスの引数にもファイル名にも書かない。どちらも他の利用者から見える。
+  const payloadPath = path.join(os.tmpdir(), `richdiff-payload-${randomUUID()}.json`);
   // 一時ディレクトリは他の利用者からも見える。サーバが読んだ直後に消しているとはいえ、
   // その一瞬のあいだ文書の中身が置かれるので、自分だけが読める権限で書く。
   // at は文書のフォルダにあたる URL のパス。相対パスの画像などはここを基準に解決される。
@@ -1001,6 +1041,8 @@ async function main(argv) {
     return `/${token}/${i}/${folder}`;
   });
   const payload = {
+    token,
+    scripts: opts.scripts,
     files: files.map(({ serve, ...file }, i) => ({ ...file, at: at[i] })),
     serve: files.map((file) => file.serve),
   };
@@ -1014,8 +1056,6 @@ async function main(argv) {
       '--__internal-serve',
       '--port',
       String(port),
-      '--token',
-      token,
       '--payload-file',
       payloadPath,
       '--server-timeout',
