@@ -7,12 +7,9 @@
   
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Noto+Sans+Mono:wght@400;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/github-markdown-css/5.5.0/github-markdown.min.css" integrity="sha384-LTbdgUzZ3SXn50n5dAZ75Kpp86fR5oSHELRlFJqZ08kHpI2/Jwsgi/KA8UdnqXSK" crossorigin="anonymous">
-
-  <script src="https://cdn.jsdelivr.net/npm/lzma@2.3.2/src/lzma_worker-min.js" integrity="sha384-zJp/cM2w4ZAHBvmv2y5dwJRegd03kSeSQJSsIa+ZZzNOINX5E2PiP54MP//bFaB6" crossorigin="anonymous"></script>
-  <script src="https://cdn.jsdelivr.net/npm/marked@18.0.7/lib/marked.umd.js" integrity="sha384-7njNzKcJUBdezPGfqUrIFizi2QkXJH0M6wF3o1h9GE/nce6X4YdecMwh31B19yTi" crossorigin="anonymous"></script>
-  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.4.12/dist/purify.min.js" integrity="sha384-piCcpDdJ7qVeK4Tv8Z6Hpcr3ZBIgP16TxQTPVfsLFdZ5uDgwc3Y8Ho7oUnqf12qu" crossorigin="anonymous"></script>
+  <!-- Neither style sheet holds up the first paint; what arrives late is measured again (lateLook). -->
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Noto+Sans+Mono:wght@400;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <link rel="stylesheet" id="ghMarkdownCss" href="https://cdnjs.cloudflare.com/ajax/libs/github-markdown-css/5.5.0/github-markdown.min.css" integrity="sha384-LTbdgUzZ3SXn50n5dAZ75Kpp86fR5oSHELRlFJqZ08kHpI2/Jwsgi/KA8UdnqXSK" crossorigin="anonymous" media="print" onload="this.media='all'">
 
   <script>
     window.MonacoEnvironment = {
@@ -26,7 +23,6 @@
       }
     };
   </script>
-  <script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.50.0/min/vs/loader.js" integrity="sha384-6dL6PzuB2Ah5xpeMPnVze1iuvqyP3DOLQwLqglKlj9vHFfC2k3hOLIU01CbLAtH+" crossorigin="anonymous"></script>
 
   <style>
     :root {
@@ -142,6 +138,25 @@
       box-shadow: 0 4px 12px rgba(0,0,0,0.15);
     }
     .toast.show { opacity: 1; transform: translateY(0); }
+    .toast { max-width: min(560px, calc(100vw - 32px)); }
+    .toast.has-action.show { pointer-events: auto; }
+    .toast button { margin-left: 12px; padding: 1px 8px; font: inherit; color: inherit; background: none; border: 1px solid currentColor; border-radius: 4px; cursor: pointer; }
+    .toast:not(.show) button { visibility: hidden; } /* out of the Tab order with it */
+
+    /* Nothing in a shown document that is position: fixed may cover the toolbar or the jump buttons. */
+    #richDiffViewer { contain: layout; }
+
+    /* ===== Notes over the main area: loading, comparing, could not load ===== */
+    .main-note {
+      position: absolute; inset: 0; z-index: 1000; display: flex; flex-direction: column; gap: 12px; justify-content: center;
+      align-items: center; padding: 24px; text-align: center; color: var(--text-muted); font-size: 13px; pointer-events: none;
+    }
+    .main-note[hidden] { display: none; }
+    .main-note p { margin: 0; max-width: 34em; line-height: 1.8; }
+    .main-note.loading { opacity: 0; animation: note-in 0.2s 0.4s forwards; } /* a fast load shows nothing */
+    @keyframes note-in { to { opacity: 1; } }
+    .main-note.failed { pointer-events: auto; }
+    .main-note.busy span { padding: 8px 16px; background: var(--bg-panel); border: 1px solid var(--border-color); border-radius: 6px; }
 
     .main-container { display: flex; flex: 1; position: relative; min-height: 0; }
 
@@ -704,6 +719,13 @@
     }
     .jump-btn:hover { background-color: var(--border-color); color: var(--text-main); transform: scale(1.05); }
     .jump-btn:active { transform: scale(0.95); }
+    /* Stands where the arrows stand when there is nothing to jump to. */
+    .jump-controls.none .jump-btn { display: none; }
+    .jump-none {
+      padding: 8px 14px; font-size: 12px; white-space: nowrap; pointer-events: none; background-color: var(--bg-panel);
+      color: var(--text-muted); border: 1px solid var(--border-color); border-radius: 18px; box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+    }
+    .jump-none:empty { display: none; }
 
     /* ===== Placeholders ===== */
     .editor-placeholder {
@@ -824,10 +846,30 @@
       </button>
     </div>
   </div>
-  <div class="toast" id="toast">Diff URL copied to clipboard!</div>
+  <div class="toast" id="toast" role="status"></div>
 
   <div class="main-container" id="mainContainer">
     <div id="diffEditor" style="width: 100%; height: 100%;"></div>
+    <div id="bootNote" class="main-note loading" role="status">読み込み中…</div>
+    <script>
+      // Says what did not arrive. A script of its own: a library that hangs keeps the main one from running.
+      window.editorBoot = {
+        fail() {
+          const n = document.getElementById('bootNote');
+          if (!n) return;
+          n.className = 'main-note failed';
+          n.innerHTML = '<p>エディタを読み込めませんでした。cdn.jsdelivr.net（monaco-editor）につながらないようです。社内のネットワークやブラウザの拡張機能で止められていないか確認してください。</p><button type="button" class="btn">再読み込み</button>';
+          n.querySelector('button').onclick = () => location.reload();
+        },
+        done() {
+          clearTimeout(this.timer);
+          const n = document.getElementById('bootNote');
+          if (n) n.remove();
+        }
+      };
+      window.editorBoot.timer = setTimeout(() => window.editorBoot.fail(), 15000); // still taken away if it arrives
+    </script>
+    <div id="busyNote" class="main-note busy" role="status" hidden><span>比較中…</span></div>
     <!-- TOC specific to Markdown View. See the .md-toc CSS comment above for
          why it's positioned absolutely against .main-container, outside
          #richDiffViewer. The JS side (hideMdToc) always hides it in HTML
@@ -891,10 +933,11 @@
     <div id="changeActions"></div>
 
     <div class="jump-controls">
-      <button class="jump-btn" id="prevDiffBtn">
+      <div class="jump-none" id="noDiff" role="status"></div>
+      <button class="jump-btn" id="prevDiffBtn" title="前の違いへ" aria-label="前の違いへ">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path fill-rule="evenodd" d="M3.22 9.78a.75.75 0 010-1.06l4.25-4.25a.75.75 0 011.06 0l4.25 4.25a.75.75 0 01-1.06 1.06L8 6.06 4.28 9.78a.75.75 0 01-1.06 0z"></path></svg>
       </button>
-      <button class="jump-btn" id="nextDiffBtn">
+      <button class="jump-btn" id="nextDiffBtn" title="次の違いへ" aria-label="次の違いへ">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path fill-rule="evenodd" d="M12.78 6.22a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06 0L3.22 7.28a.75.75 0 011.06-1.06L8 9.94l3.72-3.72a.75.75 0 011.06 0z"></path></svg>
       </button>
     </div>
@@ -916,6 +959,13 @@
       </div>
     </div>
   </div>
+
+  <!-- Here and not in the head, so that the toolbar is on screen while they load. loader.js comes
+       last, or the others would take it for AMD. -->
+  <script src="https://cdn.jsdelivr.net/npm/lzma@2.3.2/src/lzma_worker-min.js" integrity="sha384-zJp/cM2w4ZAHBvmv2y5dwJRegd03kSeSQJSsIa+ZZzNOINX5E2PiP54MP//bFaB6" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/marked@18.0.7/lib/marked.umd.js" integrity="sha384-7njNzKcJUBdezPGfqUrIFizi2QkXJH0M6wF3o1h9GE/nce6X4YdecMwh31B19yTi" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.4.12/dist/purify.min.js" integrity="sha384-piCcpDdJ7qVeK4Tv8Z6Hpcr3ZBIgP16TxQTPVfsLFdZ5uDgwc3Y8Ho7oUnqf12qu" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.50.0/min/vs/loader.js" integrity="sha384-6dL6PzuB2Ah5xpeMPnVze1iuvqyP3DOLQwLqglKlj9vHFfC2k3hOLIU01CbLAtH+" crossorigin="anonymous"></script>
 
   <script>
     /* =======================================================================
@@ -8826,13 +8876,19 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
     // same place, as the Markdown View so nothing gets missed if that stops being true.
     let htmlRealignHook = null;
 
+    // Some browsers forbid storage and throw on any use of it: then nothing is remembered.
+    const store = {
+      get(key) { try { return localStorage.getItem(key); } catch (e) { return null; } },
+      set(key, value) { try { localStorage.setItem(key, value); } catch (e) {} }
+    };
+
     function applyTheme(t) {
       if(!THEMES[t]) return;
       for (const [k, v] of Object.entries(THEMES[t].css)) {
         document.documentElement.style.setProperty(k, v);
       }
       document.body.setAttribute('data-theme', t);
-      localStorage.setItem('diffToolTheme', t);
+      store.set('diffToolTheme', t);
       if (window.monaco) monaco.editor.setTheme(THEMES[t].monaco);
       if (mdRealignHook) mdRealignHook();
       if (htmlRealignHook) htmlRealignHook();
@@ -8841,8 +8897,23 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
     document.getElementById('themeSelect').addEventListener('change', (e) => applyTheme(e.target.value));
 
     // Default theme is fixed to GitHub Dark (a saved theme takes priority if one exists)
-    const savedTheme = localStorage.getItem('diffToolTheme') || 'github-dark';
+    const savedTheme = store.get('diffToolTheme') || 'github-dark';
     document.getElementById('themeSelect').value = THEMES[savedTheme] ? savedTheme : 'github-dark';
+    applyTheme(document.getElementById('themeSelect').value); // worn while the editor is still loading
+    document.getElementById('fontSizeSelect').value = store.get('diffToolFontSize') || '12';
+
+    // The Markdown style sheet and the web fonts may arrive after something was measured: measure again.
+    function lateLook() {
+      if (window.monaco && diffEditor) { monaco.editor.remeasureFonts(); diffEditor.layout(); }
+      if (mdRealignHook) mdRealignHook();
+    }
+    document.getElementById('ghMarkdownCss').addEventListener('load', lateLook);
+    if (document.fonts) document.fonts.addEventListener('loadingdone', lateLook);
+
+    // A document shown here must not be able to pose as a sign-in page: nothing in it takes text.
+    if (window.DOMPurify) DOMPurify.addHook('afterSanitizeAttributes', (el) => {
+      if (el.localName === 'textarea' || (el.localName === 'input' && !/^(checkbox|radio)$/i.test(el.getAttribute('type')))) el.setAttribute('disabled', '');
+    });
 
     // ---- The comparison behind the Markdown View ----
     // marked's output is a flat list of blocks. Which block of the before document goes with which
@@ -9124,15 +9195,35 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
     // The open/close functions live inside the editor-ready scope, out of reach of the restore
     // code below (hash, sessionStorage, ?token=), so that scope fills these in once it exists.
     // They replace clicking the old per-view buttons, which also honours the saved mode.
-    const richView = { openMarkdown: () => {}, openHtml: () => {}, close: () => {} };
+    const richView = { openMarkdown: () => {}, openHtml: () => {}, close: () => {}, cancel: () => {} };
     let htmlDiffedDocs = null; // {single, left, right}, built once by openHtmlView; reused across single/split
 
-    const showToast = (msg) => {
+    let toastTimer = null;
+    const hideToast = () => { clearTimeout(toastTimer); document.getElementById('toast').classList.remove('show'); };
+    // action: the label of a button in the toast, onAction: what it does.
+    const showToast = (msg, { ms = 2500, action, onAction } = {}) => {
       const t = document.getElementById('toast');
-      t.innerText = msg || 'Diff URL copied to clipboard!';
+      t.textContent = msg;
+      t.classList.toggle('has-action', !!action);
+      if (action) {
+        const b = document.createElement('button');
+        b.type = 'button'; b.textContent = action;
+        b.addEventListener('click', () => { hideToast(); onAction(); });
+        t.appendChild(b);
+      }
       t.classList.add('show');
-      setTimeout(() => t.classList.remove('show'), 2500);
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(hideToast, ms);
     };
+    // An offer to undo is no longer meant once the text has moved on.
+    const hideUndo = () => { if (document.getElementById('toast').classList.contains('has-action')) hideToast(); };
+    // Text put in by the tool itself, which is not the reader editing it.
+    let filling = false;
+    const quietly = (fn) => { filling = true; try { fn(); } finally { filling = false; } };
+
+    // What Copy Diff URL makes begins with the LZMA header. Any other # is a link inside the document.
+    const isSharedHash = (hash) => hash.startsWith('#XQAA');
+    const pageToken = new URLSearchParams(window.location.search).get('token'); // set on the plugin's page
 
     // ===== Auto Save (sessionStorage: per-tab, so parallel tabs don't clobber each other) =====
     const AUTO_SAVE_KEY = 'diffToolAutoSave';
@@ -9147,7 +9238,18 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
           m: isRichDiffView,
           vm: richViewMode
         }));
-      } catch (e) {}
+      } catch (e) { saveFailed(e); }
+    }
+
+    // Past the quota (about 5 MB) the old save would come back on a reload, an older and smaller document.
+    let tooBigSaid = false;
+    function saveFailed(e) {
+      if (!e || e.name !== 'QuotaExceededError') return;
+      try { sessionStorage.removeItem(AUTO_SAVE_KEY); } catch (err) {}
+      // Not said where a reload brings the text back by itself: the plugin's page, a link not yet edited.
+      if (tooBigSaid || pageToken || isSharedHash(window.location.hash)) return;
+      tooBigSaid = true;
+      showToast('文書が大きいため自動保存できません。再読み込みすると消えます。', { ms: 8000 });
     }
 
     function scheduleAutoSave() {
@@ -9166,8 +9268,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       if (!raw) return;
       try {
         const d = JSON.parse(raw);
-        beforeModel.setValue(d.b || '');
-        afterModel.setValue(d.a || '');
+        quietly(() => { beforeModel.setValue(d.b || ''); afterModel.setValue(d.a || ''); });
         if (d.l) {
           document.getElementById('langSelect').value = d.l;
           monaco.editor.setModelLanguage(beforeModel, d.l);
@@ -9184,6 +9285,26 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
           }, 150);
         }
       } catch (e) {}
+    }
+
+    function fillEditors(b, a, lang) {
+      quietly(() => { beforeModel.setValue(b); afterModel.setValue(a); });
+      if (!lang) return;
+      document.getElementById('langSelect').value = lang;
+      monaco.editor.setModelLanguage(beforeModel, lang);
+      monaco.editor.setModelLanguage(afterModel, lang);
+    }
+    const closeView = () => { if (isRichDiffView) richView.close(); else richView.cancel(); };
+    // What Clear, or another link in the same tab, takes away; 「元に戻す」 puts it back.
+    function takeState() {
+      return { b: beforeModel.getValue(), a: afterModel.getValue(), l: document.getElementById('langSelect').value,
+        view: isRichDiffView ? richViewMode : null, url: window.location.href };
+    }
+    function putState(s) {
+      closeView();
+      window.history.replaceState(null, '', s.url); // before drawing: relative addresses go by it
+      fillEditors(s.b, s.a, s.l);
+      if (s.view === 'html') richView.openHtml(); else if (s.view === 'markdown') richView.openMarkdown();
     }
 
     // ===== Markdown View Width Resizer Logic =====
@@ -9225,8 +9346,10 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       }
     });
 
-    require.config({ paths: { 'vs': 'https://cdn.jsdelivr.net/npm/monaco-editor@0.50.0/min/vs' } });
-    require(['vs/editor/editor.main'], function () {
+    // Without loader.js there is no require: say what is missing instead of stopping here.
+    const amd = typeof require === 'function' ? require : Object.assign(() => window.editorBoot.fail(), { config() {} });
+    amd.config({ paths: { 'vs': 'https://cdn.jsdelivr.net/npm/monaco-editor@0.50.0/min/vs' } });
+    amd(['vs/editor/editor.main'], function () {
       
       const commonColors = {
         'scrollbar.shadow': '#00000000', 'editor.lineHighlightBorder': '#00000000',
@@ -9252,7 +9375,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       
       applyTheme(document.getElementById('themeSelect').value);
 
-      const savedFontSize = localStorage.getItem('diffToolFontSize') || '12';
+      const savedFontSize = store.get('diffToolFontSize') || '12';
       if (document.getElementById('fontSizeSelect')) document.getElementById('fontSizeSelect').value = savedFontSize;
 
       // Correction: apply "Monaco size + 2px" for standard proportional fonts
@@ -9303,7 +9426,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       });
 
       document.getElementById('fontSizeSelect').addEventListener('change', (e) => {
-        const size = parseInt(e.target.value, 10); localStorage.setItem('diffToolFontSize', e.target.value);
+        const size = parseInt(e.target.value, 10); store.set('diffToolFontSize', e.target.value);
         diffEditor.updateOptions({ fontSize: size }); diffOrig.updateOptions({ fontSize: size }); diffMod.updateOptions({ fontSize: size });
         
         // Correction: keep "Monaco size + 2px" in sync for standard proportional fonts
@@ -9482,7 +9605,58 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       function updateJumpControlsVisibility() {
         if (!jumpControls) return;
         const show = isRichDiffView ? (richViewMode === 'markdown' || richViewMode === 'html') : !isInlineView;
-        jumpControls.style.display = show ? 'flex' : 'none';
+        arrowsDisplay = show ? 'flex' : 'none';
+        jumpControls.style.display = arrowsDisplay;
+        scheduleNoDiff();
+      }
+
+      // ---- Nothing to jump to: say why, where the arrows stand ----
+      const noDiff = document.getElementById('noDiff');
+      const NOT_SEEN = '見た目の違いはありません（コードには違いがあります）';
+      let arrowsDisplay = '', noDiffTimer = null, noDiffTurn = 0;
+      function showNoDiff(text) {
+        if (noDiff.textContent !== text) noDiff.textContent = text;
+        jumpControls.classList.toggle('none', !!text);
+        jumpControls.style.display = text ? 'flex' : arrowsDisplay;
+      }
+      // Deferred, so that a view being redrawn in the same task is asked after it has been.
+      function scheduleNoDiff(wait) {
+        noDiffTurn++;
+        clearTimeout(noDiffTimer);
+        noDiffTimer = setTimeout(tellNoDiff, wait || 0);
+      }
+      function tellNoDiff() {
+        const b = beforeModel.getValue(), a = afterModel.getValue();
+        const lf = (t) => t.replace(/\r\n?/g, '\n'); // Monaco compares lines, whatever ends them
+        if (isRichDiffView && !b && !a) return showNoDiff('比べる文章がありません');
+        if (b === a) return showNoDiff(a ? '違いはありません' : '');
+        if (!isRichDiffView) return showNoDiff(lf(b) === lf(a) ? '違いは改行コードだけです' : '');
+        if (richViewMode === 'markdown') return showNoDiff(mdDiffStops().length ? '' : NOT_SEEN);
+        showNoDiff('');
+        if (richViewMode === 'html') askHtmlStops(noDiffTurn, b, a, 0);
+      }
+      // What a style sheet changes is not always marked (a rule most of the text goes by, the page's
+      // own ground), so with other styles no marks does not mean that the pages look the same.
+      function restyled(docs) {
+        const [x, y] = (docs.live && docs.last ? [docs.last.before, docs.last.after] : docs.of).map((text) => {
+          const d = new DOMParser().parseFromString(text, 'text/html');
+          return [d.documentElement, d.body].map((el) => Array.from(el.attributes, (at) => at.name + '=' + at.value).join()).join()
+            + Array.from(d.querySelectorAll('style, link[rel~="stylesheet" i]'), (el) => el.getAttribute('href') || el.textContent.replace(/\/\*[\s\S]*?\*\/|\s+/g, '')).join('\n');
+        });
+        return x !== y;
+      }
+      // The frames are asked as the arrows ask them.
+      async function askHtmlStops(turn, b, a, tries) {
+        const docs = htmlDiffedDocs;
+        // Only once this very text is on screen, with its marks, in frames that have loaded.
+        if (!docs || !docs.of || docs.of[0] !== b || docs.of[1] !== a || (docs.live && !docs.told)) return;
+        const frames = htmlSplitActive ? [htmlDiffFrameLeft, htmlDiffFrameRight] : [htmlDiffFrame];
+        if (!frames.every((f) => f.dataset.ready)) return; // their load asks again
+        const got = await htmlJumpCollect(frames);
+        if (turn !== noDiffTurn) return;
+        if (got.size < frames.length) { if (tries < 5) askHtmlStops(turn, b, a, tries + 1); return; }
+        if (Array.from(got.values()).some((r) => r.stops.length || r.doors.length) || restyled(docs)) return;
+        showNoDiff(NOT_SEEN);
       }
 
       // ---- HTML View: aligning the left/right pane heights ----
@@ -9760,12 +9934,18 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       // transition to an empty about:blank, this is rejected by htmlSplitActive.
       htmlDiffFrameLeft.addEventListener('load', () => scheduleHtmlRealign());
       htmlDiffFrameRight.addEventListener('load', () => scheduleHtmlRealign());
+      [htmlDiffFrame, htmlDiffFrameLeft, htmlDiffFrameRight].forEach((f) => f.addEventListener('load', () => {
+        if (!f.hasAttribute('srcdoc')) return;
+        f.dataset.ready = '1';
+        scheduleNoDiff();
+      }));
 
       const restoreMonacoView = () => {
         // Restore Monaco's display (this doesn't cause a bug since it's not restoring from display: none)
         diffEditorContainer.style.position = '';
         diffEditorContainer.style.left = '';
         diffEditorContainer.style.visibility = '';
+        diffEditorContainer.inert = false;
 
         applyViewInline('text');
         richDiffViewer.style.display = 'none';
@@ -10426,6 +10606,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
             const out = await diffHtmlTexts(docs.texts.before, docs.texts.after);
             if (docs !== htmlDiffedDocs || (docs.states.before && docs.states.after)) return;
             ['single', 'left', 'right'].forEach((k) => { out[k] = withoutDocumentScripts(out[k]); });
+            out.of = docs.of;
             htmlDiffedDocs = out;
             htmlSyncMaxDepth = out.maxFlowDepth || 0;
             renderHtmlView();
@@ -10447,6 +10628,8 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
           postToPane(panes.before, { type: 'marks', n: before.n, html: out.left });
           postToPane(panes.after, { type: 'marks', n: after.n, html: out.right });
         } else postToPane(panes.after, { type: 'marks', n: after.n, html: out.single, gone: GONE_SELECTOR });
+        docs.told = true;
+        scheduleNoDiff(600); // the panes take the marks in their own time
       }
       window.addEventListener('message', (e) => {
         const d = e.data, docs = htmlDiffedDocs;
@@ -12477,6 +12660,9 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       function renderHtmlView() {
         if (htmlDiffedDocs === null) return;
         resetHtmlJumpState(); // new document or new mode: the remembered landing no longer applies
+        [htmlDiffFrame, htmlDiffFrameLeft, htmlDiffFrameRight].forEach((f) => { delete f.dataset.ready; });
+        htmlDiffedDocs.told = false;
+        scheduleNoDiff();
         const split = !isInlineView;
         dropUnseenPane();
         if (htmlDiffedDocs.live) startLive(htmlDiffedDocs);
@@ -12521,10 +12707,16 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
           const bText = beforeModel.getValue();
           const aText = afterModel.getValue();
 
-          if (typeof DOMPurify === 'undefined') throw new Error("DOMPurify library is missing");
+          const missing = [['marked', window.marked], ['dompurify', window.DOMPurify]].filter(([, lib]) => !lib).map(([name]) => name);
+          if (missing.length) {
+            restoreMonacoView();
+            showToast('Markdown のプレビューに必要な部品を読み込めませんでした。cdn.jsdelivr.net（' + missing.join('、') + '）につながらないようです。', { ms: 8000 });
+            return;
+          }
           // Compared once, here. Switching between single column and split only redraws.
           const panes = markdownPanes(marked.parse(bText), marked.parse(aText));
-          const clean = (html) => DOMPurify.sanitize(html, { FORBID_TAGS: ['style'] }); // a style sheet in the document would restyle the tool
+          // No style sheet (it would restyle the tool), no form, nothing to type in or to lift over the tool.
+          const clean = (html) => DOMPurify.sanitize(html, { FORBID_TAGS: ['style', 'form'], FORBID_ATTR: ['contenteditable', 'popover', 'popovertarget', 'popovertargetaction'] });
           mdDiffedHtml = clean(panes.single);
           mdSides = { left: clean(panes.left), right: clean(panes.right) };
           renderMarkdownView();
@@ -12533,6 +12725,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
           diffEditorContainer.style.position = 'absolute';
           diffEditorContainer.style.left = '-9999px';
           diffEditorContainer.style.visibility = 'hidden';
+          diffEditorContainer.inert = true; // parked, not gone: Tab must not reach it
 
           changeActionsContainer.style.display = 'none';
           htmlDiffFrame.style.display = 'none';
@@ -12562,7 +12755,23 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       // (e.g. because a swap left AFTER with no elements), the caller can clean up so the
       // previous render does not linger. When opening from the button, the return value can
       // be ignored.
+      // A large page holds everything up for seconds: say so first, and let that be painted.
+      const BUSY_CHARS = 300000;
+      let busy = 0;
+      const showBusy = (n) => { busy += n; document.getElementById('busyNote').hidden = !busy; };
+      // (A hidden tab draws no frames, hence the timer.)
+      const painted = () => new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(done)); setTimeout(done, 200); });
       async function openHtmlView() {
+        if (beforeModel.getValueLength() + afterModel.getValueLength() <= BUSY_CHARS) return drawHtmlView();
+        const seq = ++htmlRenderSeq;
+        showBusy(1);
+        try {
+          await painted();
+          if (seq !== htmlRenderSeq) return; // closed or asked anew meanwhile
+          return await drawHtmlView();
+        } finally { showBusy(-1); }
+      }
+      async function drawHtmlView() {
         applyViewInline('html');
         const bText = beforeModel.getValue();
         const aText = afterModel.getValue();
@@ -12585,6 +12794,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
           // Keep the three variants (single-column/before/after) exactly once here. Every
           // single-column <-> split switch only has renderHtmlView reuse this -- execution
           // never comes back here.
+          docs.of = [bText, aText];
           htmlDiffedDocs = docs;
           // The number of passes height alignment needs to "process deeper flows first".
           // The value buildHtmlDiffOutput brought back as markHtmlSyncIndex's return
@@ -12596,6 +12806,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
           diffEditorContainer.style.position = 'absolute';
           diffEditorContainer.style.left = '-9999px';
           diffEditorContainer.style.visibility = 'hidden';
+          diffEditorContainer.inert = true; // parked, not gone: Tab must not reach it
 
           changeActionsContainer.style.display = 'none';
           richDiffViewer.style.display = 'none';
@@ -12644,7 +12855,9 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       }
       richView.openMarkdown = openMarkdownView;
       richView.openHtml = openHtmlView;
-      richView.close = restoreMonacoView;
+      // Closing from outside also drops an HTML View that is still being made.
+      richView.close = () => { htmlRenderSeq++; restoreMonacoView(); };
+      richView.cancel = () => { htmlRenderSeq++; };
       previewBtn.addEventListener('click', togglePreview);
 
       // Option+T (Mac) / Alt+T. e.code, not e.key: Option+T types "\u2020" on a Mac. Capture phase
@@ -12709,7 +12922,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         // The swap can leave the AFTER side with no elements (e.g. swapping a diff that
         // was a wholesale addition). In that case the HTML View cannot be re-opened, so
         // fall back to Monaco without leaving the old render behind.
-        else if (richViewMode === 'html' && !(await openHtmlView())) restoreMonacoView();
+        else if (richViewMode === 'html' && (await openHtmlView()) === false) restoreMonacoView();
       });
 
       const inlineViewBtn = document.getElementById('inlineViewBtn');
@@ -12851,6 +13064,14 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
 
       beforeModel.onDidChangeContent(updatePlaceholders); afterModel.onDidChangeContent(updatePlaceholders);
       beforeModel.onDidChangeContent(scheduleAutoSave); afterModel.onDidChangeContent(scheduleAutoSave);
+      // At the first edit of what came with a link the link goes: a reload then restores the autosave.
+      const textEdited = () => {
+        scheduleNoDiff(filling ? 0 : 200);
+        if (filling) return;
+        hideUndo();
+        if (isSharedHash(window.location.hash)) window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      };
+      beforeModel.onDidChangeContent(textEdited); afterModel.onDidChangeContent(textEdited);
 
       const jump = (dir) => {
         // When a Rich View is open, walk through the rendered blocks instead of Monaco lines.
@@ -12899,24 +13120,35 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         // cannot open, so hide it.
         const share = document.getElementById('shareBtn');
         if (share) share.style.display = 'none';
-      } else if (!window.location.hash) {
+      } else if (!isSharedHash(window.location.hash)) {
         restoreAutoSave();
       }
       setTimeout(updatePlaceholders, 150);
-    });
+      window.editorBoot.done();
+    }, () => window.editorBoot.fail());
 
     document.getElementById('clearBtn').addEventListener('click', () => {
-      beforeModel.setValue(''); afterModel.setValue('');
+      if (!beforeModel) return; // the editor did not load
+      const was = takeState();
+      closeView();
+      quietly(() => { beforeModel.setValue(''); afterModel.setValue(''); });
       window.history.replaceState(null, null, window.location.pathname);
       beforeFocused = false; afterFocused = false;
       clearAutoSave();
+      if (was.b || was.a) showToast('クリアしました', { ms: 8000, action: '元に戻す', onAction: () => putState(was) });
     });
 
     // Async compression via LZMA
     document.getElementById('shareBtn').addEventListener('click', () => {
       const btn = document.getElementById('shareBtn');
+      if (!beforeModel || btn.dataset.busy) return; // a second Enter would take 圧縮中 for the label
+      if (typeof LZMA === 'undefined') {
+        showToast('コピーできませんでした。圧縮に使う部品（lzma）を読み込めませんでした。cdn.jsdelivr.net につながらないようです。', { ms: 8000 });
+        return;
+      }
       const originalHtml = btn.innerHTML;
-      btn.innerHTML = '⏳ Compressing...';
+      btn.dataset.busy = '1';
+      btn.innerHTML = '⏳ 圧縮中…';
       btn.style.pointerEvents = 'none';
 
       const lang = document.getElementById('langSelect').value;
@@ -12931,6 +13163,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       LZMA.compress(data, 9, function(result, error) {
         btn.innerHTML = originalHtml;
         btn.style.pointerEvents = 'auto';
+        delete btn.dataset.busy;
 
         if (error) {
           showToast('⚠️ 圧縮に失敗しました');
@@ -12945,55 +13178,77 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         
         const url = window.location.href.split('#')[0] + '#' + base64Url;
 
+        const long = url.length > 10000;
+        const copied = () => showToast('Diff URL をコピーしました（' + url.length.toLocaleString('en-US') + ' 字）'
+          + (long ? '。長いため、チャットやメールでは途中で切れることがあります。' : ''), { ms: long ? 8000 : 2500 });
+        const refused = () => showToast('コピーできませんでした。ブラウザがクリップボードへの書き込みを許可していません。', { ms: 8000 });
         if (navigator.clipboard && window.isSecureContext) {
-          navigator.clipboard.writeText(url).then(() => showToast('Diff URL copied to clipboard!'));
+          navigator.clipboard.writeText(url).then(copied, refused);
         } else {
           const ta = document.createElement("textarea"); ta.value = url; ta.style.position = "fixed"; ta.style.left = "-9999px";
           document.body.appendChild(ta); ta.focus(); ta.select();
-          try { document.execCommand('copy'); showToast('Diff URL copied to clipboard!'); } catch (err) {}
+          try { if (document.execCommand('copy')) copied(); else refused(); } catch (err) { refused(); }
           document.body.removeChild(ta);
         }
       });
     });
 
     // Async decompression via LZMA
-    function loadFromUrl() {
-      const h = window.location.hash.slice(1);
-      if (h && beforeModel) {
-        try {
-          let base64 = h.replace(/-/g, '+').replace(/_/g, '/');
-          while (base64.length % 4) { base64 += '='; }
-          const binary = atob(base64);
-          
-          const bytes = new Array(binary.length);
-          for (let i = 0; i < binary.length; i++) {
-            bytes[i] = binary.charCodeAt(i);
-          }
+    let urlTurn = 0;
+    function loadFromUrl(change) {
+      const hash = window.location.hash;
+      if (!isSharedHash(hash) || !beforeModel) return;
+      const turn = ++urlTurn, arrived = !!change; // arrived: another link in a page already open
+      // A page that opens with a link it cannot read shows what was saved instead.
+      const unreadable = (msg) => {
+        showToast(msg || '共有リンクを読めませんでした。途中で切れているかもしれません。', { ms: 8000 });
+        if (!arrived) restoreAutoSave();
+      };
+      if (typeof LZMA === 'undefined') {
+        unreadable('共有リンクを読むための部品（lzma）を読み込めませんでした。cdn.jsdelivr.net につながらないようです。');
+        return;
+      }
+      try {
+        let base64 = hash.slice(1).replace(/-/g, '+').replace(/_/g, '/');
+        while (base64.length % 4) { base64 += '='; }
+        const binary = atob(base64);
 
-          LZMA.decompress(bytes, function(result, error) {
-            if (error || !result) return;
-            try {
-              const d = JSON.parse(result);
-              beforeModel.setValue(d.b || ''); afterModel.setValue(d.a || ''); 
-              if (d.l) {
-                document.getElementById('langSelect').value = d.l;
-                monaco.editor.setModelLanguage(beforeModel, d.l); monaco.editor.setModelLanguage(afterModel, d.l);
-              }
-
-              if (d.m) {
-                // For old payloads without vm, treat it as 'html' if the restored language is html, otherwise 'markdown'.
-                const mode = d.vm || (d.l === 'html' ? 'html' : 'markdown');
-                setTimeout(() => {
-                  if (isRichDiffView) return;
-                  // Honour the saved mode as-is; do not re-detect from the text here.
-                  if (mode === 'html') richView.openHtml(); else richView.openMarkdown();
-                }, 150);
-              }
-            } catch (e) {}
-          });
-        } catch (e) {
-          console.error("URL Load Error:", e);
+        const bytes = new Array(binary.length);
+        for (let i = 0; i < binary.length; i++) {
+          bytes[i] = binary.charCodeAt(i);
         }
+
+        LZMA.decompress(bytes, function(result, error) {
+          if (turn !== urlTurn) return;
+          // Cut data can come out as a cut text without an error: then it is the JSON that fails.
+          let d = null;
+          try { d = !error && result ? JSON.parse(result) : null; } catch (e) {}
+          if (!d || (typeof d.b !== 'string' && typeof d.a !== 'string')) { unreadable(); return; }
+          const b = d.b || '', a = d.a || '';
+          let was = null;
+          if (arrived) {
+            was = takeState();
+            was.url = change.oldURL;
+            const lf = (t) => t.replace(/\r\n?/g, '\n');
+            if (lf(b) === lf(was.b) && lf(a) === lf(was.a)) return; // Back, or the same link again
+            closeView();
+          }
+          fillEditors(b, a, d.l);
+          if (was && (was.b || was.a)) showToast('共有リンクの内容を読み込みました', { ms: 8000, action: '元に戻す', onAction: () => putState(was) });
+
+          if (d.m) {
+            // For old payloads without vm, treat it as 'html' if the restored language is html, otherwise 'markdown'.
+            const mode = d.vm || (d.l === 'html' ? 'html' : 'markdown');
+            setTimeout(() => {
+              if (isRichDiffView) return;
+              // Honour the saved mode as-is; do not re-detect from the text here.
+              if (mode === 'html') richView.openHtml(); else richView.openMarkdown();
+            }, 150);
+          }
+        });
+      } catch (e) {
+        console.error("URL Load Error:", e);
+        unreadable();
       }
     }
 
@@ -13017,12 +13272,10 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       // once, regardless of what view we are switching to. If only the content is swapped
       // while it stays open, the old View stays as-is and does not reflect the new
       // content.
-      if (isRichDiffView) {
-        richView.close();
-      }
+      closeView();
+      hideUndo();
 
-      beforeModel.setValue(file.before || '');
-      afterModel.setValue(file.after || '');
+      quietly(() => { beforeModel.setValue(file.before || ''); afterModel.setValue(file.after || ''); });
 
       const lang = file.lang || (file.view === 'html' ? 'html' : file.view === 'markdown' ? 'markdown' : 'plaintext');
       // Monaco can handle more languages than the options listed in langSelect. When a
@@ -13053,6 +13306,11 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       const token = new URLSearchParams(window.location.search).get('token');
       if (!token) return;
 
+      // The server ends itself when nobody is there: say that somebody still reads.
+      const alive = () => { fetch('/alive?token=' + encodeURIComponent(token)).catch(() => {}); };
+      setInterval(alive, 5 * 60 * 1000);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) alive(); });
+
       // Relative path only. Hit /payload.json as returned by the CLI directly (no absolute URL is used).
       fetch('/payload.json?token=' + encodeURIComponent(token))
         .then((res) => {
@@ -13064,7 +13322,16 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
           if (!Array.isArray(files) || files.length === 0) throw new Error('payload.files が空です');
 
           serverFiles = files;
-          applyServerFile(files[0]);
+          // The address names the file and carries its folder (file.at), so that a reload keeps the
+          // choice and relative addresses in the document resolve. Older servers send no `at`.
+          const named = /^\/[^/]+\/(\d+)\//.exec(window.location.pathname);
+          const first = named && files[named[1]] && files[named[1]].at ? Number(named[1]) : 0;
+          const show = (idx) => {
+            const file = files[idx];
+            if (file.at) window.history.replaceState(null, '', file.at + (window.location.search || '?token=' + encodeURIComponent(token)));
+            applyServerFile(file);
+          };
+          show(first);
 
           // Only show the toolbar's switch select when there is more than one file.
           const fileSelect = document.getElementById('fileSelect');
@@ -13076,12 +13343,12 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
               opt.textContent = f.label || ('file ' + (i + 1));
               fileSelect.appendChild(opt);
             });
-            fileSelect.value = '0';
+            fileSelect.value = String(first);
             fileSelect.style.display = '';
             fileSelect.addEventListener('change', (e) => {
               const idx = parseInt(e.target.value, 10);
               if (!serverFiles || !serverFiles[idx]) return;
-              applyServerFile(serverFiles[idx]);
+              show(idx);
             });
           }
         })
