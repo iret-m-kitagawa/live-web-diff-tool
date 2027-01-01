@@ -56,6 +56,7 @@ ${CLAUDE_SKILL_DIR}/bin/richdiff.mjs --git path/to/file1.md path/to/file2.html
 - 作業開始前から未コミットの変更が存在した場合、それらも併せて表示される
   （HEAD との比較である以上、変更の時期を区別できない）。
 - 任意のリビジョンと比較する場合は `--git --rev <ref> ...` を使用する。
+- HEAD から変わっていないファイルは表示せず、その旨を出力する。コミット済みの変更は `--rev` で見せる。
 
 ## 補足
 
@@ -74,5 +75,5 @@ ${CLAUDE_SKILL_DIR}/bin/richdiff.mjs --git path/to/file1.md path/to/file2.html
   承認待ちのために応答を保留することはない。
 - パスは常に `${CLAUDE_SKILL_DIR}/bin/richdiff.mjs` の形式で参照する
   （インストール先およびプラグインのバージョンに依存せず解決できる）。
-- `--pair <変更前> <変更後>` や `--manifest <json>` 等、その他の指定方法については
+- `--pair <変更前> <変更後>`（繰り返し指定できる）や `--manifest <json>` 等、その他の指定方法については
   `${CLAUDE_SKILL_DIR}/bin/richdiff.mjs --help` を参照すること。

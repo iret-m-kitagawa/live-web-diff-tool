@@ -30,7 +30,7 @@ const HELP_TEXT = `richdiff v${VERSION} — md / html の変更をブラウザ�
   richdiff --proposed <path>=<新内容ファイル> [--proposed ...]
   richdiff --git [<path>...]
   richdiff --git --rev <ref> [<path>...]
-  richdiff --pair <変更前ファイル> <変更後ファイル>
+  richdiff --pair <変更前ファイル> <変更後ファイル> [--pair ...]
   richdiff --manifest <manifest.json>
 
 オプション:
@@ -48,7 +48,11 @@ const HELP_TEXT = `richdiff v${VERSION} — md / html の変更をブラウザ�
   実行したフォルダから指定する。フォルダは中の変更ファイル全部。省略するとリポジトリ全体。
   名前の変更は「旧 → 新」として追う（新しい方が git に追加されていなければ削除と新規）。
 
+--manifest の形式（パスは実行したフォルダから。beforeFile を省くと新規のファイル）:
+  [{ "label": "表示名", "beforeFile": "変更前", "afterFile": "変更後" }]
+
 表示について:
+  変更の前後が同じファイルは表示せず、名前を標準エラーに出す。
   文字コードは BOM、UTF-8、ISO-2022-JP、Shift_JIS、EUC-JP を判定する。改行コード
   （CRLF と LF）の違いは差分にしない。画像・PDF・圧縮ファイル・バイナリ・
   サブモジュールは表示せず、名前を標準エラーに出す。
@@ -115,6 +119,13 @@ const EXT_TO_LANG = {
   '.toml': 'toml',
   '.ini': 'ini',
   '.txt': 'plaintext',
+  // 開くときはテキスト表示。プレビューを押したときに Markdown として読めるよう、言語だけ合わせる
+  '.mdx': 'markdown',
+  '.mdc': 'markdown',
+  '.qmd': 'markdown',
+  '.rmd': 'markdown',
+  '.mdown': 'markdown',
+  '.mkd': 'markdown',
 };
 
 export function inferLangFromExt(ext) {
@@ -152,7 +163,7 @@ export function parseArgs(argv) {
     gitPaths: [],
     gitRev: 'HEAD',
     gitRevExplicit: false,
-    pairArgs: [],
+    pairs: [],
     manifestFile: null,
     view: 'auto',
     port: null,
@@ -191,6 +202,7 @@ export function parseArgs(argv) {
     } else if (a === '--rev') {
       const v = argv[i + 1];
       if (v === undefined) throw new Error('--rev には ref が必要です');
+      if (opts.gitRevExplicit) throw new Error('--rev は 1 つだけ指定してください');
       opts.gitRev = v;
       opts.gitRevExplicit = true;
       i += 2;
@@ -200,13 +212,14 @@ export function parseArgs(argv) {
       if (before === undefined || after === undefined) {
         throw new Error('--pair には <変更前> <変更後> の 2 つが必要です');
       }
-      opts.pairArgs = [before, after];
+      opts.pairs.push([before, after]);
       opts.mode = 'pair';
       opts.modes.add('pair');
       i += 3;
     } else if (a === '--manifest') {
       const v = argv[i + 1];
       if (v === undefined) throw new Error('--manifest には json ファイルが必要です');
+      if (opts.manifestFile !== null) throw new Error('--manifest は 1 つだけ指定してください');
       opts.manifestFile = v;
       opts.mode = 'manifest';
       opts.modes.add('manifest');
@@ -269,6 +282,21 @@ function tryDecode(label, buf) {
 const BROKEN_CHARS = /[\u0080-\u009f\ue000-\uf8ff\ufffd]/;
 const countOf = (text, re) => (text.match(re) || []).length;
 
+// 壊れたバイトのある UTF-8 らしいか。正しく読めた ASCII 外の文字が、読めなかった分より多ければそう見る。
+// Shift_JIS や EUC-JP の本文も一部は 2 バイトの UTF-8 として読めてしまうので、2 バイトの文字は
+// 前後が ASCII のもの（欧文の é など）だけを数え、未割り当てと私用領域の文字は読めなかった側に入れる。
+function looksUtf8(text) {
+  const chars = Array.from(text);
+  let good = 0;
+  let bad = 0;
+  chars.forEach((c, i) => {
+    if (c <= '\x7f') return;
+    if (c === '\ufffd' || /[\p{Cn}\p{Co}]/u.test(c)) bad += 1;
+    else if (c >= '\u0800' || !(chars[i - 1] > '\x7f' || chars[i + 1] > '\x7f')) good += 1;
+  });
+  return good > bad;
+}
+
 // 戻り値は { text, encoding, lossy }。文字ではないもの（NUL を含むなど）は null。
 export function decodeBytes(buf) {
   const utf8 = (body, name) => {
@@ -294,7 +322,7 @@ export function decodeBytes(buf) {
     if (text !== null) return { text, encoding: 'ISO-2022-JP', lossy: false };
   }
   const asUtf8 = utf8(buf, ascii ? 'ASCII' : 'UTF-8');
-  if (!asUtf8.lossy) return asUtf8;
+  if (!asUtf8.lossy || looksUtf8(asUtf8.text)) return asUtf8;
   // 両方で読めたら、半角カナが少ない方（同じなら、かなが多い方）を採る
   const found = [['shift_jis', 'Shift_JIS'], ['euc-jp', 'EUC-JP']]
     .map(([label, encoding]) => ({ text: tryDecode(label, buf), encoding, lossy: false }))
@@ -308,7 +336,7 @@ export function decodeBytes(buf) {
 const shown = (name) => String(name).replace(/[\x00-\x1f\x7f]/g, (c) => JSON.stringify(c).slice(1, -1));
 const note = (message) => process.stderr.write(`注意: ${message}\n`);
 
-// 読み込んだバイト列を画面に出す文字列にする。出せないものは null。
+// 読み込んだバイト列を画面に出す文字列にする。出せないものは null、前後が同じで出さないものは 'same'。
 function toTexts(entry) {
   const name = shown(entry.label);
   const skip = (why) => {
@@ -337,6 +365,11 @@ function toTexts(entry) {
   // 改行コードは比べない（autocrlf などで全行が違って見えるのを防ぐ）
   const [before, after] = sides.map((s) => (s ? s.text.replace(/\r\n/g, '\n') : ''));
   if (b && a && before === after && b.text !== a.text) note(`${name} の違いは改行コードだけです。差分には出ません。`);
+  // 名前の変更（label が「旧 → 新」）は、中身が同じでも出す
+  if (b && a && before === after && entry.label === entry.path) {
+    note(`${name} は前後が同じなので表示しません。`);
+    return 'same';
+  }
   return { label: entry.label, path: entry.path, before, after };
 }
 
@@ -427,11 +460,14 @@ function buildFromProposed(opts) {
 }
 
 function buildFromPair(opts) {
-  const [beforePath, afterPath] = opts.pairArgs;
-  const before = readInput(beforePath, '変更前ファイル');
-  const after = readInput(afterPath, '変更後ファイル');
-  return [{ label: afterPath, path: afterPath, oldPath: beforePath, before, after, serve: serveFor(afterPath, beforePath) }];
+  return opts.pairs.map(([beforePath, afterPath]) => {
+    const before = readInput(beforePath, '変更前ファイル');
+    const after = readInput(afterPath, '変更後ファイル');
+    return { label: afterPath, path: afterPath, oldPath: beforePath, before, after, serve: serveFor(afterPath, beforePath) };
+  });
 }
+
+const MANIFEST_KEYS = ['label', 'beforeFile', 'afterFile'];
 
 function buildFromManifest(opts) {
   const raw = readInput(opts.manifestFile, '--manifest のファイル');
@@ -443,6 +479,10 @@ function buildFromManifest(opts) {
   }
   if (!Array.isArray(list)) throw new Error('--manifest の JSON はファイルの配列である必要があります');
   return list.map((entry) => {
+    const unknown = Object.keys(entry || {}).find((key) => !MANIFEST_KEYS.includes(key));
+    if (unknown !== undefined) {
+      throw new Error(`--manifest に知らないキーがあります: ${shown(unknown)}（使えるのは ${MANIFEST_KEYS.join('、')}）`);
+    }
     if (!entry || typeof entry.label !== 'string' || typeof entry.afterFile !== 'string') {
       throw new Error(`--manifest の各要素には label と afterFile が必要です: ${shown(opts.manifestFile)}`);
     }
@@ -512,22 +552,46 @@ function readTree(top, sha) {
   }));
 }
 
+// index を書き直さないと、更新時刻が変わっただけのファイルも変更として返る。
+// 作業ツリーの中身を git と同じ変換（改行コードなど）で id にして、版と同じものを選ぶ。
+function unchanged(top, touched) {
+  const readable = touched.filter(([name]) => {
+    // 1 行に 1 つ渡すので、改行のある名前などは確かめない（変更として残る）
+    if (/[\n\r]|^"/.test(name)) return false;
+    try {
+      fs.accessSync(path.join(top, name), fs.constants.R_OK);
+      return fs.lstatSync(path.join(top, name)).isFile();
+    } catch {
+      return false;
+    }
+  });
+  if (!readable.length) return [];
+  const r = git(top, ['hash-object', '--stdin-paths'], readable.map(([name]) => `${name}\n`).join(''));
+  if (r.status !== 0) return [];
+  const oids = r.stdout.toString().split('\n');
+  return readable.filter(([, oid], i) => oids[i] === oid).map(([name]) => name);
+}
+
 // rev から作業ツリーまでの変更（新しいパス → { path, oldPath, status, gitlink }）
 function readChanges(top, sha, untracked) {
   const changes = new Map();
-  const diff = git(top, ['diff', '--raw', '-z', '-M', '--no-abbrev', '--no-ext-diff', sha, '--']);
+  // git diff はそのままだと index を書き直すので止める
+  const diff = git(top, ['-c', 'diff.autoRefreshIndex=false', 'diff', '--raw', '-z', '-M', '--no-abbrev', '--no-ext-diff', sha, '--']);
   if (diff.status !== 0) throw new Error(`git diff に失敗しました: ${firstLine(diff.stderr)}`);
   if (/rename detection/.test(diff.stderr)) note('ファイルが多いため、git が名前の変更の一部を追えません（削除と新規になります）。');
   const items = zList(diff.stdout);
+  const touched = []; // 中身を確かめるもの [パス, 版の中身の id]
   for (let i = 0; i < items.length;) {
-    const [oldMode, newMode, , , code] = items[i].slice(1).split(' ');
+    const [oldMode, newMode, oldOid, , code] = items[i].slice(1).split(' ');
     const renamed = code[0] === 'R';
     const oldPath = items[i + 1];
     const filePath = items[i + (renamed ? 2 : 1)];
     i += renamed ? 3 : 2;
     if (code[0] === 'U' && changes.has(filePath)) continue;
+    if (code === 'M' && oldMode === newMode && oldMode.startsWith('100')) touched.push([filePath, oldOid]);
     changes.set(filePath, { path: filePath, oldPath, status: code[0], gitlink: oldMode === '160000' || newMode === '160000' });
   }
+  for (const filePath of unchanged(top, touched)) changes.delete(filePath);
   for (const name of untracked) {
     // 末尾が / のものは、中にある別のリポジトリ
     const filePath = name.replace(/\/$/, '');
@@ -561,14 +625,37 @@ function readWork(top, rel) {
 // --rev（省略時は HEAD）をコミットの id にする。コミットがまだ無ければ空のツリー。
 function resolveRev(top, rev, explicit) {
   if (!rev.startsWith('-')) {
-    const r = git(top, ['rev-parse', '--verify', '--quiet', `${rev}^{commit}`]);
-    if (r.status === 0) return { sha: r.stdout.toString().trim(), unborn: false };
+    const r = git(top, ['rev-parse', '--verify', `${rev}^{commit}`]);
+    if (r.status === 0) {
+      // reflog より古い日時の指定などは、git が警告を出して別のコミットを返す
+      const warning = firstLine(r.stderr);
+      if (warning) note(`--rev ${shown(rev)}: ${shown(warning)}`);
+      return { sha: r.stdout.toString().trim(), unborn: false };
+    }
     if (!explicit && git(top, ['symbolic-ref', '-q', 'HEAD']).status === 0) {
       note('コミットがまだありません。すべて新規として表示します。');
       return { sha: gitOut(top, ['hash-object', '-t', 'tree', '--stdin'], '', '').toString().trim(), unborn: true };
     }
   }
   throw new Error(`--rev がコミットを指していません: ${shown(rev)}`);
+}
+
+// 版の中身をまとめて読む（id → Buffer）。読めなかった id は入らない。
+function readBlobs(top, oids) {
+  const blobs = new Map();
+  if (!oids.length) return blobs;
+  const out = git(top, ['cat-file', '--batch'], oids.map((oid) => `${oid}\n`).join('')).stdout;
+  for (let at = 0; at < out.length;) {
+    const end = out.indexOf('\n', at);
+    if (end < 0) break;
+    const [oid, type, size] = out.toString('latin1', at, end).split(' ');
+    at = end + 1;
+    if (size === undefined) continue; // <id> missing
+    const next = at + Number(size);
+    if (type === 'blob' && next <= out.length) blobs.set(oid, out.subarray(at, next));
+    at = next + 1;
+  }
+  return blobs;
 }
 
 // 指定されたパスを、git が使う「根からの名前」にする
@@ -590,7 +677,20 @@ function toRepoPath(top, given, known) {
   // Unicode の正規化（NFC / NFD）の違い
   const wanted = rel.normalize('NFC');
   for (const name of known) if (name.normalize('NFC') === wanted) return name;
+  // git mv を使わずに大文字小文字だけ変えた名前。ディスクの上で同じファイルなら、git の知る名前にする。
+  const lower = wanted.toLowerCase();
+  for (const name of known) if (name.normalize('NFC').toLowerCase() === lower && sameFile(path.join(top, name), real)) return name;
   return rel;
+}
+
+function sameFile(a, b) {
+  try {
+    const x = fs.statSync(a);
+    const y = fs.statSync(b);
+    return x.dev === y.dev && x.ino === y.ino;
+  } catch {
+    return false;
+  }
 }
 
 function buildFromGit(opts) {
@@ -677,7 +777,6 @@ function buildFromGit(opts) {
     }
     if (!old && !work) continue;
     if (!old && status === null) note(`${shown(filePath)} は ${revName} に無いので、全体を追加として表示します。`);
-    const before = old ? gitOut(top, ['cat-file', 'blob', old.oid], oldPath) : null;
     const oldIsLink = !!old && old.mode === '120000';
     const isLink = oldIsLink || !!(work && work.link);
     if (isLink) {
@@ -690,10 +789,15 @@ function buildFromGit(opts) {
       path: filePath,
       oldPath,
       isLink,
-      before,
+      oid: old ? old.oid : null,
       after: work ? work.data : null,
       serve: { root: top, dir: dir === '.' ? '' : dir, rev: sha },
     });
+  }
+  const blobs = readBlobs(top, [...new Set(entries.map((e) => e.oid).filter(Boolean))]);
+  for (const entry of entries) {
+    // まとめて読めなかったものは 1 つずつ読み直し、git の理由にファイル名を添えて止まる
+    entry.before = entry.oid && (blobs.get(entry.oid) || gitOut(top, ['cat-file', 'blob', entry.oid], entry.oldPath));
   }
   // --rev を省略した（＝ HEAD 比較の）とき、対象ファイルに未コミットの変更が
   // あるなら、「作業前からの変更も混ざっているかもしれない」と一度だけ知らせる。
@@ -704,6 +808,7 @@ function buildFromGit(opts) {
     );
   }
 
+  entries.unborn = unborn;
   return entries;
 }
 
@@ -729,9 +834,11 @@ export function buildFiles(opts) {
 
   const files = [];
   const scripted = [];
+  let same = 0;
   for (const entry of raw) {
     const texts = toTexts(entry);
-    if (!texts) continue;
+    if (texts === 'same') same += 1;
+    if (!texts || texts === 'same') continue;
     const forced = entry.isLink && (!opts.view || opts.view === 'auto') ? 'text' : opts.view;
     const file = resolveFile(texts, forced);
     files.push({ ...file, serve: entry.serve });
@@ -740,6 +847,10 @@ export function buildFiles(opts) {
   }
   if (scripted.length) {
     note(`別ファイルの JavaScript は読み込みません: ${scripted.join('、')}。それが描く部分は表示されません。信頼できる文書なら --scripts を付けてください。`);
+  }
+  // コミットした後に「変更を見せて」と頼まれた場合の行き先を示す
+  if (opts.mode === 'git' && !opts.gitRevExplicit && !raw.unborn && (same || !files.length)) {
+    note('コミット済みの変更を見るには --rev を付けてください（例: --git --rev HEAD~1）。');
   }
   return files;
 }
@@ -851,9 +962,9 @@ function readAsset(root, rel) {
   try {
     const rootReal = fs.realpathSync.native(root);
     const real = fs.realpathSync.native(path.join(rootReal, rel));
-    // リンクをたどった先でも、根の中・. で始まらない・許した拡張子であること
+    // リンクをたどった先でも、根の中・. で始まらない・頼まれた名前と同じ種類であること
     const inside = path.relative(rootReal, real);
-    if (path.isAbsolute(inside) || hasDotSegment(posix(inside)) || !assetType(real) || !fs.statSync(real).isFile()) return null;
+    if (path.isAbsolute(inside) || hasDotSegment(posix(inside)) || assetType(real) !== assetType(rel) || !fs.statSync(real).isFile()) return null;
     return fs.readFileSync(real);
   } catch (e) {
     return e.code === 'ENOENT' ? undefined : null;
@@ -944,6 +1055,15 @@ function runServer(opts) {
     if (rawPath === '/payload.json') {
       if (!tokenOk(token)) return text(res, 403, '403 Forbidden');
       return reply(res, 200, { 'Content-Type': 'application/json; charset=utf-8' }, payloadJson);
+    }
+    if (rawPath.startsWith('/open/')) {
+      // ブラウザを起動するときの入口。起動の引数は他の利用者から見えるので、1 回しか使えない。
+      const { entry } = payload;
+      if (req.method !== 'GET' || !entry || rawPath !== entry.from) {
+        return text(res, 410, 'このアドレスは 1 回しか使えません。ターミナルに出ているアドレスを開いてください。');
+      }
+      payload.entry = null;
+      return reply(res, 302, { Location: entry.to });
     }
     if (rawPath === '/alive') {
       if (!tokenOk(token)) return text(res, 403, '403 Forbidden');
@@ -1040,8 +1160,11 @@ async function main(argv) {
     const folder = serve.dir ? `${serve.dir.split('/').map(encodeURIComponent).join('/')}/` : '';
     return `/${token}/${i}/${folder}`;
   });
+  const address = `${at[0]}?token=${token}`;
+  const entry = { from: `/open/${randomUUID()}`, to: address };
   const payload = {
     token,
+    entry,
     scripts: opts.scripts,
     files: files.map(({ serve, ...file }, i) => ({ ...file, at: at[i] })),
     serve: files.map((file) => file.serve),
@@ -1079,9 +1202,9 @@ async function main(argv) {
     return;
   }
 
-  const url = `http://127.0.0.1:${port}${at[0]}?token=${token}`;
+  const url = `http://127.0.0.1:${port}${address}`;
   if (!opts.noOpen) {
-    openBrowser(url);
+    openBrowser(`http://127.0.0.1:${port}${entry.from}`);
   }
 
   const first = files[0].label;

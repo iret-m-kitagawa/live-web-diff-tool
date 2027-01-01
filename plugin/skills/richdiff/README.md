@@ -197,6 +197,13 @@ node <展開先>/bin/richdiff.mjs --pair before.md after.md
 node <展開先>/bin/richdiff.mjs --proposed docs/spec.md=/tmp/spec.new.md --no-open
 ```
 
+`--pair` は繰り返し指定でき、指定した順にすべて表示する。`--manifest <json>` には
+`[{ "label": "表示名", "beforeFile": "変更前", "afterFile": "変更後" }]` の形の配列を渡す。
+パスは実行したフォルダから指定し、`beforeFile` を省くと新規のファイルになる。
+
+前後が同じファイルは表示せず、名前を標準エラーに出す。HEAD から変わっていないファイルも
+同じであり、コミット済みの変更を見るには `--git --rev <ref>` を使う。
+
 ## パス・表示の扱いと制限
 
 ### `--git` のパス
