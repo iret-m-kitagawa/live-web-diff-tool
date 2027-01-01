@@ -233,8 +233,8 @@ export function parseArgs(argv) {
       i += 2;
     } else if (a === '--port') {
       const v = argv[i + 1];
-      const n = parseInt(v, 10);
-      if (!v || Number.isNaN(n) || n <= 0 || n > 65535) throw new Error(`--port の値が不正です: ${v}`);
+      const n = /^\d+$/.test(v) ? Number(v) : 0;
+      if (n <= 0 || n > 65535) throw new Error(`--port の値が不正です: ${v}`);
       opts.port = n;
       i += 2;
     } else if (a === '--no-open') {
@@ -245,8 +245,8 @@ export function parseArgs(argv) {
       i += 1;
     } else if (a === '--server-timeout') {
       const v = argv[i + 1];
-      const n = parseInt(v, 10);
-      if (!v || Number.isNaN(n) || n <= 0) throw new Error(`--server-timeout の値が不正です: ${v}`);
+      const n = /^\d+$/.test(v) ? Number(v) : 0;
+      if (n <= 0) throw new Error(`--server-timeout の値が不正です: ${v}`);
       opts.serverTimeoutSec = n;
       i += 2;
     } else if (a === '--__internal-serve') {
@@ -736,6 +736,10 @@ function buildFromGit(opts) {
       // ファイルでもフォルダでも、名前そのものと配下の変更を拾う
       const under = (name) => rel === '' || name === rel || name.startsWith(`${rel}/`);
       const matches = selected.filter((c) => under(c.path) || under(c.oldPath));
+      // assume-unchanged は git diff に出ないので、フォルダの配下は中身を比べて拾う
+      const hidden = assumed.filter((n) => n !== rel && under(n) && !matches.some((c) => c.path === n) && readWork(top, n));
+      const same = new Set(unchanged(top, hidden.map((n) => [n, (tree.get(n) || {}).oid])));
+      for (const n of hidden) if (!same.has(n)) matches.push({ path: n, oldPath: n, status: null, gitlink: false });
       if (matches.length === 0) {
         let stat = null;
         try {
@@ -849,7 +853,8 @@ export function buildFiles(opts) {
     note(`別ファイルの JavaScript は読み込みません: ${scripted.join('、')}。それが描く部分は表示されません。信頼できる文書なら --scripts を付けてください。`);
   }
   // コミットした後に「変更を見せて」と頼まれた場合の行き先を示す
-  if (opts.mode === 'git' && !opts.gitRevExplicit && !raw.unborn && (same || !files.length)) {
+  if (opts.mode === 'git' && !opts.gitRevExplicit && !raw.unborn && (same || !files.length)
+    && git(process.cwd(), ['rev-parse', '-q', '--verify', 'HEAD~1^{commit}']).status === 0) {
     note('コミット済みの変更を見るには --rev を付けてください（例: --git --rev HEAD~1）。');
   }
   return files;
@@ -1215,7 +1220,8 @@ async function main(argv) {
 
 // このファイルを直接実行したときだけ main を動かす。import されただけなら
 // 何も実行しない（テストから checkNodeVersion 等を直接呼べるようにするため）。
-const isMainModule = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+// リンクを通して起動しても一致するように、両方とも実体のパスで比べる
+const isMainModule = process.argv[1] && realDeep(path.resolve(process.argv[1])) === realDeep(fileURLToPath(import.meta.url));
 if (isMainModule) {
   main(process.argv.slice(2)).catch((err) => {
     process.stderr.write(`エラー: ${err && err.message ? err.message : err}\n`);
