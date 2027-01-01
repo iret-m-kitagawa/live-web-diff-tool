@@ -257,6 +257,7 @@
     .rich-diff-viewer pre > [data-md-note] > * { display: inline-block; background: var(--color-canvas-subtle); padding-inline-start: .8em; }
     /* A line break has no colour to take, and neither has a picture. */
     .rich-diff-viewer [data-diff-br]::before { content: "\21B5"; padding: 0 .15em; font-size: .85em; }
+    .rich-diff-viewer [data-diff-unseen]::before { content: attr(data-diff-unseen); padding: 0 .15em; font-size: .85em; unicode-bidi: isolate; direction: ltr; }
     .md-pic { position: relative; display: inline-block; max-width: 100%; }
     .rich-diff-viewer .md-pic :is(img, picture) { opacity: 1; filter: none; }
     .md-pic::before, .md-pic-was::before {
@@ -1202,7 +1203,8 @@
     // that), and a sign without a width is none. Only what belongs together is put together: a 神 of its
     // own kind stays that.
     const ODD_SIGN = /[\u0300-\u036f\u3099\u309a\u1100-\u11ff\u200b\u2060\ufeff]/;
-    const plain = (s) => (!ODD_SIGN.test(s) ? s : s.replace(/[^\u0300-\u036f\u3099\u309a][\u0300-\u036f\u3099\u309a]+|[\u1100-\u11ff]+/g, (m) => m.normalize('NFC')).replace(/[\u200b\u2060\ufeff]/g, ''));
+    const composed = (s) => s.replace(/[^\u0300-\u036f\u3099\u309a][\u0300-\u036f\u3099\u309a]+|[\u1100-\u11ff]+/g, (m) => m.normalize('NFC'));
+    const plain = (s) => (!ODD_SIGN.test(s) ? s : composed(s).replace(/[\u200b\u2060\ufeff]/g, ''));
     function norm(s){ return plain(s || '').replace(/\s+/g, ' ').trim(); }
 
     // "Did the visible text change?" -- deliberately NOT norm(). HTML collapses runs of
@@ -1547,11 +1549,13 @@
     const nameOf = (el) => el.localName === 'br' && el.hasAttribute(PARA) ? 'para' : el.localName;
     function runTokens(R, pre){
       const out = [];
+      // Code is there to be copied: a sign without a width counts in it.
+      const CODE = 'code, kbd, samp, tt, pre', inCode = (at) => pre || !!R.root.closest(CODE) || R.wraps.some((w) => w.matches(CODE) && R.span.get(w)[0] <= at && at < R.span.get(w)[1]);
       let at = 0, held = 0; // held: signs without a width before the first word
       const put = (t) => { t.s -= held; held = 0; out.push(t); };
       for (const t of tokenize(R.text)){
         const atom = R.atoms.get(at);
-        const space = !atom && blankText(t), says = atom || space ? t : plain(t);
+        const space = !atom && blankText(t), says = atom || space ? t : ODD_SIGN.test(t) && inCode(at) ? composed(t) : plain(t);
         if (!says){ // it goes with the word before it
           if (out.length) out[out.length - 1].e += t.length; else held += t.length;
           at += t.length;
@@ -2347,7 +2351,7 @@
         }
         const out = [];
         parts.sort((x, y) => x[0] - y[0]).forEach((p) => { const last = out[out.length - 1]; if (last && p[0] <= last[1]) last[1] = Math.max(last[1], p[1]); else out.push(p); });
-        return out.join(' ');
+        return out.length === 1 && out[0][0] === 0 && out[0][1] === t.e - t.s ? 'all' : out.join(' '); // the same word can be longer on one side: see plain
       };
       const loneWraps = (R, map, side, other, out) => {
         for (const w of R.wraps){
@@ -2377,7 +2381,7 @@
       o2n.forEach((n, o) => {
         if (isBareSpan(o) && isBareSpan(n)) return;
         const x = O.span.get(o), y = N.span.get(n);
-        const part = (sp, t) => { const s = Math.max(sp[0], t.s), e = Math.min(sp[1], t.e); return s < e ? (s - t.s) + '-' + (e - t.s) : ''; };
+        const part = (sp, t) => { const s = Math.max(sp[0], t.s), e = Math.min(sp[1], t.e); return s >= e ? '' : s === t.s && e === t.e ? 'all' : (s - t.s) + '-' + (e - t.s); };
         const [lo, hi] = [[x, 0], [y, 1]].map(([sp, side]) => [firstAt(side, 'e', sp[0] + 1), firstAt(side, 's', sp[1])]).reduce((u, v) => [Math.min(u[0], v[0]), Math.max(u[1], v[1])]);
         for (let i = lo; i < hi; i++){
           const was = part(x, live[i][0]), is = part(y, live[i][1]);
@@ -2609,7 +2613,7 @@
       'data-diff', 'data-diff-block', 'data-diff-row', 'data-diff-attr', 'data-diff-pad',
       'data-diff-old-id', 'data-diff-attr-old', 'data-diff-old-tag', 'data-diff-wrap', 'data-diff-br',
       'data-diff-value', 'data-diff-old-value', 'data-diff-moved', 'data-diff-merged', 'data-diff-geo', 'data-diff-again',
-      'data-diff-gap', 'data-diff-whole', 'data-diff-paint', 'data-diff-hide', 'data-diff-para', 'data-diff-tuck', 'data-sync-beside'
+      'data-diff-gap', 'data-diff-whole', 'data-diff-paint', 'data-diff-hide', 'data-diff-para', 'data-diff-tuck', 'data-diff-unseen', 'data-sync-beside'
     ]);
 
     function attrMap(el){
@@ -3166,6 +3170,15 @@
       return !!fa && fa === TAG_FAMILY[b.tagName];
     }
 
+    // The table a row is only there to hold, as a mail lays out its page: such a row is no record of its
+    // own, it is that table.
+    function framed(tr){
+      return recall('framed', tr, () => {
+        const cells = tr.tagName === 'TR' ? rowCells(tr) : [], t = cells.length === 1 ? cells[0].querySelector('table') : null;
+        return t && norm(t.textContent) === norm(tr.textContent) ? t : null;
+      });
+    }
+
     // For table rows, when columns are added or removed, "the value of the
     // vanished column" and "the value of the new column" get mixed into the
     // full-text comparison, and the identity text (the first cell) shifts
@@ -3198,6 +3211,7 @@
     function contentSimilarity(a, b){
       if (!sameTagFamily(a, b)) return 0;
       if (sameId(a, b)) return 1;
+      if (framed(a) && framed(b)) return nodeSimilarity(framed(a), framed(b));
       if (a.tagName === 'TR' && b.tagName === 'TR'){
         const f = rowFieldSimilarity(a, b);
         if (f !== null) return f;
@@ -3577,6 +3591,7 @@
       // Only an id present on BOTH sides counts, so this can never invent a pairing that
       // similarity would otherwise have rejected -- it only decides between candidates.
       if (sameId(a, b)) return 1;
+      if (framed(a) && framed(b)) return nodeSimilarity(framed(a), framed(b));
       // Between table rows, identity text and full-text overlap are counted
       // using only the columns that remain in both tables. For a table whose
       // column count didn't change, "remaining columns" equals "all
@@ -3736,7 +3751,8 @@
     // and where the two are built alike: a name and its state.) Or most of the words are the same.
     function sameSlot(oldEl, newEl){
       if (oldEl.tagName !== newEl.tagName || oldEl.className !== newEl.className) return false;
-      const x = diffableChildren(oldEl), y = diffableChildren(newEl), built = (list) => list.map((c) => c.localName + '.' + c.className).join();
+      const held = (el) => (framed(el) ? Array.from(framed(el).rows) : diffableChildren(el));
+      const x = held(oldEl), y = held(newEl), built = (list) => list.map((c) => c.localName + '.' + c.className).join();
       const heads = [oldEl, newEl].every((el) => el.tagName === 'TR' && rowCells(el).every((c) => c.tagName === 'TH'));
       const alike = oldEl.tagName !== 'TR' && x.length > 1 && built(x) === built(y);
       const says = (c) => { const t = norm(c.textContent); return t.length > 3 || (heads && t) || (alike && /[\p{L}\p{N}]/u.test(t)); };
@@ -3810,7 +3826,7 @@
     const ABOUT = /^(は|が|も|是|is|are|was|were|has|have|will|must)$/i;
 
     // The same but for a value or a word: 1 if most of the words are the same or what stands first in them,
-    // 2 if what they are about is: the label, or what a sentence of the same words says something about.
+    // 2 if the label is, 3 if only a figure under it differs, or it is a sentence of the same words about the same.
     function wordedAlike(x, y){
       if (!sameTagFamily(x.el, y.el)) return 0;
       const [[p, k], [q, l]] = [x, y].map(calledOf);
@@ -3818,13 +3834,15 @@
       const [a, b] = [x, y].map(termsOf), first = k && k === l ? 1 : 0;
       let i = 0;
       while (i < a.length && a[i] === b[i]) i++;
-      if (i > 1 && /^[:\uff1a=\uff1d]$/.test(a[i - 1])) return 2;
+      const words = (t) => t.filter((w) => !/^[0-9\uff10-\uff19]/.test(w)).join(' ');
+      if (i > 1 && /^[:\uff1a=\uff1d]$/.test(a[i - 1])) return words(a) === words(b) ? 3 : 2;
       if ((!first && x.el.localName === 'tr') || !mostly(a, b)) return first; // (the rows of a table are worded alike)
-      return i > 1 && (first || a.slice(1, i).some((t) => ABOUT.test(t))) ? 2 : 1; // ("server 3" and "server 17" only start alike)
+      return i > 1 && (first || a.slice(1, i).some((t) => ABOUT.test(t))) ? 3 : 1; // ("server 3" and "server 17" only start alike)
     }
     // Of parts worded alike each may say today what the next one said before, and nothing went anywhere: so it is if
     // both where it stood and where it stands something of the kind is there in the other document too, saying something new.
-    // (One end is enough if the two are about the same: the other part may be gone, or have lost its line.)
+    // (One end is enough if the two are about the same: the other part may be gone, or have lost its line. Not if only
+    // their label is, a person's say, with something new to do: unless what they say is being handed on.)
     function reworded(was, now){
       const [mine, yours] = partsBy || [], x = mine && mine.of.get(was), y = yours && yours.of.get(now);
       if (!x || !y) return false;
@@ -3834,10 +3852,13 @@
       const alike = (v, w) => !v || v.says === w.says || wordedAlike(v, w) > 0;
       const ends = pair.map((z, side) => {
         const there = (side ? mine : yours).parts.get(z.key) || [], near = there.length > 40 ? there.slice(Math.max(0, z.at - 3), z.at + 4) : there;
-        return Math.max(0, ...near.map((o) => (o === pair[1 - side] ? 0 : o.says === z.says ? 1 // (it is still there)
-          : (there.length === z.list.length && o.at === z.at && [-1, 1].every((d) => alike(z.list[z.at + d], there[z.at + d]))) || !z.list.some((other) => other.says === o.says) ? wordedAlike(z, o) : 0)));
+        return Math.max(0, ...near.map((o) => {
+          const n = o === pair[1 - side] ? 0 : o.says === z.says ? 1 // (it is still there)
+            : (there.length === z.list.length && o.at === z.at && [-1, 1].every((d) => alike(z.list[z.at + d], there[z.at + d]))) || !z.list.some((other) => other.says === o.says) ? wordedAlike(z, o) : 0;
+          return n === 2 && saidBy[side].has(lettersOf(o.says)) ? 3 : n;
+        }));
       });
-      return ends.includes(2) || (ends.includes(1) && !!x.label && x.label === y.label) || !ends.includes(0);
+      return ends.includes(3) || (ends.some((n) => n > 0) && !!x.label && x.label === y.label) || !ends.includes(0);
     }
 
     // What stands word for word in another run went there: it did not turn into what has its place now.
@@ -4074,8 +4095,10 @@
           if (c.tagName === 'TD' || c.tagName === 'TH') ok.push(norm(c.textContent));
         for (let c = newHead.firstElementChild; c; c = c.nextElementSibling)
           if (c.tagName === 'TD' || c.tagName === 'TH') nk.push(norm(c.textContent));
-        const keyed = (tr) => tr.firstElementChild.localName === 'th' && !!tr.querySelector(':scope > td'), ops = !ok.length || !nk.length ? null
-          : ok.length === nk.length && keyed(oldHead) && keyed(newHead) ? [{ op: 0, items: nk }] : diffSeq(ok, nk, 20000); // (a table of names and values has no row of headings)
+        // A table of names and values has no row of headings: unless the rows below go by the same order as this one.
+        const keyed = (tr) => tr.firstElementChild.localName === 'th' && !!tr.querySelector(':scope > td'), byName = ok.map((t, i) => [i, nk.indexOf(t)]);
+        const ops = !ok.length || !nk.length ? null
+          : ok.length === nk.length && keyed(oldHead) && keyed(newHead) && !(new Set(ok).size === ok.length && byName.every(([, n]) => n >= 0) && columnsStayed(oldTable, newTable, byName) < 0) ? [{ op: 0, items: nk }] : diffSeq(ok, nk, 20000);
         if (ops){
           const cols = [];
           let oi = 0, ni = 0;
@@ -4125,7 +4148,10 @@
           }
           if (oi === ok.length && ni === nk.length) m = { cols: merged, oldCols: ok.length, newCols: nk.length };
           if (m && ok.length === nk.length && merged.length > ok.length
-            && columnsStayed(oldTable, newTable, merged.filter((c) => c.o >= 0 && c.n >= 0).map((c) => [c.o, c.n]))) m.cols = ok.map((t, i) => ({ o: i, n: i }));
+            && columnsStayed(oldTable, newTable, merged.filter((c) => c.o >= 0 && c.n >= 0).map((c) => [c.o, c.n])) > 0) m.cols = ok.map((t, i) => ({ o: i, n: i }));
+          // What came under a heading that is gone from another place is the same column, somewhere else.
+          const once = (list, t) => t && list.indexOf(t) === list.lastIndexOf(t);
+          if (m) m.moved = m.cols.filter((c) => c.n < 0 && once(ok, ok[c.o]) && once(nk, ok[c.o])).map((c) => [c.o, nk.indexOf(ok[c.o])]).filter(([, n]) => m.cols.some((c) => c.n === n && c.o < 0));
         }
       }
       tableColMaps.set(newTable, m);
@@ -4135,13 +4161,14 @@
     // Do the values say that the columns are where they were, whatever the headings say now? A row
     // that is the same from cell to cell speaks for it, unless it fits the headings just as well;
     // a row that is the same only when its cells are taken by their headings speaks against it.
+    // Gives how many more speak for it than against.
     function columnsStayed(oldTable, newTable, byName){
       const rows = (t) => { const g = tableGrid(t); return g.filled.slice(g.head).map((r) => Array.from(r, (c) => (c ? norm(c.textContent) : ''))); };
       const line = (cells) => cells.join('\u0001'), some = (r, k) => line(byName.map((c) => r[c[k]] || ''));
       const now = rows(newTable), place = new Set(now.map(line)), name = new Set(now.map((r) => some(r, 1)));
       let stayed = 0;
       rows(oldTable).forEach((r) => { stayed += (place.has(line(r)) ? 1 : 0) - (name.has(some(r, 0)) ? 1 : 0); });
-      return stayed > 0;
+      return stayed;
     }
 
     // When the old and new documents have different column counts, putting a
@@ -4246,7 +4273,7 @@
         for (const [x, y] of alignRuns(sim, o - o0, n - n0)) m.set(o0 + x, n0 + y);
       }
       // (The headings themselves go by their names all the same.)
-      const stayed = go.width === gn.width && go.names.some((t, x) => m.get(x) !== x) && columnsStayed(oldTable, newTable, Array.from(m));
+      const stayed = go.width === gn.width && go.names.some((t, x) => m.get(x) !== x) && columnsStayed(oldTable, newTable, Array.from(m)) > 0;
       gridMaps.set(newTable, { head: m, body: stayed ? new Map(go.names.map((t, x) => [x, x])) : m });
       return gridColumnMap(oldTable, newTable, body);
     }
@@ -4298,9 +4325,13 @@
 
       const oldTable = oldTr.closest('table'), newTable = newTr.closest('table');
       let pairs = null; // [old index, new index], in order; -1 for the side without a cell
+      const elsewhere = new Set(); // the cells of a column that only stands somewhere else
       if (oldTable && newTable && !hasSpans(oldTr) && !hasSpans(newTr)){
         const info = columnMap(oldTable, newTable);
-        if (info && oc.length === info.oldCols && nc.length === info.newCols) pairs = info.cols.map((c) => [c.o, c.n]);
+        if (info && oc.length === info.oldCols && nc.length === info.newCols){
+          pairs = info.cols.map((c) => [c.o, c.n]);
+          info.moved.forEach(([o, n]) => { if (nodeSig(oc[o]) === nodeSig(nc[n])) elsewhere.add(oc[o]).add(nc[n]); });
+        }
       }
       const known = !!pairs, numberOf = (c) => /^(.*?)(\d+)$/.exec(norm(c.textContent));
       const counted = oc.length > 1 && nc.length > 1 && oc[0].tagName === 'TD' && nc[0].tagName === 'TD' && rowsRun(oldTr.parentNode, newTr.parentNode)
@@ -4328,11 +4359,13 @@
           if (nc[n].outerHTML !== before) changed = true;
         } else if (n >= 0){
           markInserted(nc[n], tally); changed = true;
+          if (elsewhere.has(nc[n])) nc[n].setAttribute('data-diff-moved', '');
         } else {
           // Inserted directly here since insertDeletedChild forbids adding a cell to a row.
           const clone = newTr.ownerDocument.importNode(oc[o], true);
           if (swappedUnits) swappedUnits.add(oc[o]);
           markDeleted(clone, tally);
+          if (elsewhere.has(oc[o])) clone.setAttribute('data-diff-moved', '');
           const at = place[k] && place[k].parentNode === newTr ? place[k] : null;
           const over = known ? null : mergedInto(oc[o], newTr, oldTable, newTable);
           if (over && leftRuns){
@@ -5058,6 +5091,44 @@
       moved.forEach(([k, was, now]) => [was, now].concat(copies.filter((m) => norm(m.textContent).replace(/\s+/g, '') === k)).forEach((m) => m.setAttribute('data-diff-moved', '')));
     }
 
+    // A sign with no look of its own (one that turns the reading order round, a soft hyphen) cannot be red or
+    // green. Where it is all that changed its number stands there, as the sign for a line break does.
+    const UNSEEN = /[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufeff\uffa0]+/g;
+    function settleUnseen(doc){
+      if (doc.body.textContent.search(UNSEEN) < 0) return;
+      const bare = (list) => list.map((n) => n.data).join('').replace(UNSEEN, ''), markOf = (n) => n.parentElement.closest('ins[data-diff], del[data-diff], [data-diff-block]');
+      const alone = [], walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+      let run = []; // what went and what came in its place
+      const side = (list, kind) => list.filter((x) => x.kind === kind).map((x) => x.n), same = (list) => { const says = bare(side(list, 'ins')); return !!says && bare(side(list, 'del')) === says; };
+      const close = () => {
+        const parts = same(run) ? [run] : run.reduce((all, x, i) => { if (!i || (x.kind === 'del' && run[i - 1].kind === 'ins')) all.push([]); all[all.length - 1].push(x); return all; }, []);
+        parts.forEach((part) => { const all = same(part); part.forEach(({ n }) => { if (n.data.search(UNSEEN) >= 0 && (all || !bare([n]).trim())) alone.push(n); }); });
+        run = [];
+      };
+      while (walker.nextNode()){
+        const n = walker.currentNode;
+        if (SKIP_TAGS.has(n.parentNode.tagName) || n.parentNode.closest('svg, select, textarea')) continue;
+        const m = markOf(n), kind = m && (m.getAttribute('data-diff') || m.getAttribute('data-diff-block'));
+        if (kind) run.push({ n, kind });
+        else if (!blankText(n.data)) close();
+      }
+      close();
+      if (!alone.length) return;
+      const gone = new Set(alone.map(markOf).filter((m) => m.localName === 'del').map((m) => m.textContent));
+      (leftRuns || []).forEach((r) => r.nodes.querySelectorAll('del[data-diff]').forEach((m) => { // what the before pane shows
+        if (!gone.has(m.textContent)) return;
+        const texts = doc.createTreeWalker(m, NodeFilter.SHOW_TEXT);
+        while (texts.nextNode()) alone.push(texts.currentNode);
+      }));
+      alone.forEach((n) => Array.from(n.data.matchAll(UNSEEN)).reverse().forEach((hit) => {
+        const signs = hit.index ? n.splitText(hit.index) : n, el = doc.createElement('span');
+        if (signs.data.length > hit[0].length) signs.splitText(hit[0].length);
+        el.setAttribute('data-diff-unseen', Array.from(hit[0], (c) => 'U+' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')).join(' '));
+        signs.replaceWith(el);
+        el.append(signs);
+      }));
+    }
+
     // Take the temporary run elements out again. One that was added or removed as a whole
     // becomes an ordinary mark. One that carries marks inside a flex or grid container
     // stays: the marks would otherwise each become an item of that container.
@@ -5131,6 +5202,7 @@
       settleShapes(newDoc);
       unwrapRuns(newDoc);
       settleSentences(newDoc);
+      settleUnseen(newDoc);
       settleRenumberedLinks(newDoc);
       settleGridRows(newDoc);
       markSelects(newDoc);
@@ -7856,7 +7928,7 @@
   // long list or table when the change is near its bottom would leave nothing visibly
   // changed on screen.
   var JUMP_MARK_SEL = 'ins[data-diff], del[data-diff], [data-diff-block], [data-diff-attr], [data-diff-value]';
-  var JUMP_MEDIA_SEL = 'img, svg, video, canvas';
+  var JUMP_MEDIA_SEL = 'img, svg, video, canvas, [data-diff-unseen]';
   var JUMP_BLOCK_DISPLAY = { 'block': 1, 'list-item': 1, 'flex': 1, 'grid': 1, 'table': 1, 'flow-root': 1 };
   // A mark with no letter, digit or image (e.g. only the newline between blocks) changes
   // nothing on screen, so jumping to it would look like the button did nothing.
@@ -8326,6 +8398,13 @@
   function byReader(){ return Date.now() - operated < 1000; }
   function control(el){ var l = el.closest('label'); return el.matches('input,select,textarea,option') ? el : l ? l.control : null; }
   function strike(el, k){ ['keydown', 'keyup'].forEach(function(t){ el.dispatchEvent(new KeyboardEvent(t, { key: k.key, code: k.code, bubbles: true, cancelable: true, composed: true })); }); }
+  // Some parts answer to the button going down and not to the click: the tabs of Radix UI, some menus.
+  function hold(el){
+    ['pointerdown', 'mousedown', 'pointerup', 'mouseup'].forEach(function(t){
+      var init = { bubbles: true, cancelable: true, composed: true, view: window, detail: 1, buttons: /down$/.test(t) ? 1 : 0, pointerId: 1, pointerType: 'mouse', isPrimary: true };
+      el.dispatchEvent(/^pointer/.test(t) ? new PointerEvent(t, init) : new MouseEvent(t, init));
+    });
+  }
   function press(el, e){
     var init = { bubbles: true, cancelable: true, composed: true, view: window };
     if (e) ['detail', 'clientX', 'clientY', 'screenX', 'screenY', 'button', 'ctrlKey', 'shiftKey', 'altKey', 'metaKey'].forEach(function(k){ init[k] = e[k]; });
@@ -8369,7 +8448,7 @@
       if (!el.matches('input,select,textarea') || el.type === 'file' || el.type === 'password') return;
       d = describe(el);
       tell({ kind: 'value', event: type, to: d, value: el.value, checked: !!el.checked, picked: el.localName === 'select' ? Array.prototype.map.call(el.selectedOptions, function(o){ return [o.value, o.index]; }) : null });
-    } else if (type === 'keydown' && /^(Arrow|Home|End|Page|Escape)/.test(e.key) && !/^(select-one|radio|range)$/.test(el.type || '')){
+    } else if (type === 'keydown' && !/^(select-one|radio|range)$/.test(el.type || '')){ // what a button does on its own with a key comes as a click
       tell({ kind: 'key', to: el === document.body ? null : describe(el), key: e.key, code: e.code });
     }
   }
@@ -8477,6 +8556,11 @@
     hovered = now;
   }
 
+  // Is it open, chosen or pressed like its counterpart? null: neither says.
+  function agrees(el, state){
+    var now = stateOf(el), all = Object.keys(state || {}).filter(function(k){ return k in now; });
+    return all.length ? all.every(function(k){ return now[k] === state[k]; }) : null;
+  }
   function replay(op){
     if (op.kind === 'here'){ within = op.to ? counterpart(op.to) : null; return; }
     if (op.kind === 'hover'){ hover(op.to ? counterpart(op.to) : null); return; }
@@ -8497,9 +8581,15 @@
     operated = 0; // what this sets off is not sent back
     try {
       if (op.kind === 'click'){
-        var now = stateOf(el), same = false, k;
-        for (k in op.state) if (k in now){ same = now[k] === op.state[k]; if (!same) break; }
-        if (!same) press(el);
+        if (agrees(el, op.state) !== true) press(el);
+        setTimeout(function(){ // still behind?
+          if (agrees(el, op.state) !== false) return;
+          if (LIVE) takeOff(true);
+          operated = 0;
+          try { hold(el); } catch (err) {}
+          if (LIVE) putOn();
+          settleSoon();
+        }, 60);
       } else if (op.kind === 'open'){
         if (el.localName === 'details') el.open = op.open;
         else if (el.localName === 'dialog' && !el.hasAttribute('popover')){ if (!op.open && el.open) el.close(); }
@@ -8688,9 +8778,10 @@
   var within = null;
   function doorAt(root){ var i = doors.map(function(d){ return d.root; }).indexOf(root); return doorY(root) + Math.max(0, i) * 1e-6; }
   // What a reader would do to it, on this side and on the other.
-  function operate(part){
-    operated = Date.now(); spare = 3;
+  function operate(part, down){
     var el = part.el, c = el && !part.hover ? control(el) : null, d;
+    if (down && (part.hover || part.pick || c || el.localName === 'summary')) return;
+    operated = Date.now(); spare = 3;
     if (part.step){
       var arrow = part.forth ? 'ArrowRight' : 'ArrowLeft', was = part.mates.filter(shownNow)[0];
       var key = { kind: 'key', to: null, key: arrow, code: arrow };
@@ -8716,7 +8807,7 @@
       tell({ kind: 'value', event: 'change', to: d, value: c.value, checked: c.checked });
     } else {
       d = describe(el);
-      press(el);
+      (down ? hold : press)(el);
       setTimeout(function(){ tell({ kind: 'click', to: d, state: stateOf(el) }); }, 0);
     }
   }
@@ -8760,8 +8851,10 @@
         return;
       }
       var part = still ? partFor(still) : null;
-      // The same part is not pressed twice, or a toggle would close again; steps are walked.
-      if (part && (part.step || tried.indexOf(part.el) < 0)){ tried.push(part.el); operate(part); }
+      // The same part is not pressed twice, or a toggle would close again; steps are walked. One
+      // that is still shut after two looks may answer to the button going down.
+      var times = part && !part.step ? tried.filter(function(el){ return el === part.el; }).length : 0;
+      if (part){ tried.push(part.el); if (!times || times === 2) operate(part, times === 2); }
       if (still && !shown && (!part || (left < 9 && !part.step) || left < 3)){
         shown = { el: root, to: describe(root) };
         tell({ kind: 'show', to: shown.to, on: true });
@@ -8834,6 +8927,7 @@ html:not([data-diff-side]) [data-diff-whole=""]{ white-space:nowrap; }
 [data-diff-merged]{ margin:0 .35em; }
 /* A line break has no colour to take. Show the sign for one where it was added or removed. */
 [data-diff-br]::before{ content:"\\21B5"; padding:0 .15em; font-size:.85em; }
+[data-diff-unseen]::before{ content:attr(data-diff-unseen); padding:0 .15em; font-size:.85em; unicode-bidi:isolate; direction:ltr; }
 [data-diff-shown]{ display:block !important; visibility:visible !important; opacity:1 !important; max-height:none !important; }
 tr[data-diff-shown]{ display:table-row !important; }
 :is(td,th)[data-diff-shown]{ display:table-cell !important; }
@@ -9145,6 +9239,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       settleShapes(now.doc);
       unwrapRuns(now.doc);
       settleSentences(now.doc);
+      settleUnseen(now.doc);
       normalizeTables(now.doc);
       mdTellUnseen(now.doc.body);
       return now.doc;
@@ -9392,7 +9487,8 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         minimap: { enabled: false }, renderOverviewRuler: true,
         occurrencesHighlight: false,
         selectionHighlight: false,
-        unicodeHighlight: { ambiguousCharacters: false, invisibleCharacters: false },
+        // A sign without a width gets a frame, or a line that differs by it alone would look the same. Not the spaces people type, nor what an emoji is made of.
+        unicodeHighlight: { ambiguousCharacters: false, invisibleCharacters: true, allowedCharacters: { '\u3000': true, '\u00a0': true, '\u202f': true, '\u200d': true, '\ufe0e': true, '\ufe0f': true } },
         smoothScrolling: true,
         cursorSmoothCaretAnimation: 'on',
       };
