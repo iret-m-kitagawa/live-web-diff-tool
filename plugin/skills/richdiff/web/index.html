@@ -143,6 +143,13 @@
     .toast button { margin-left: 12px; padding: 1px 8px; font: inherit; color: inherit; background: none; border: 1px solid currentColor; border-radius: 4px; cursor: pointer; }
     .toast:not(.show) button { visibility: hidden; } /* out of the Tab order with it */
 
+    /* Where dragged files go: over everything, only while they are over the page. */
+    #dropZones { position: fixed; inset: 0; z-index: 10000; display: none; gap: 12px; padding: 12px; }
+    #dropZones.show { display: flex; }
+    #dropZones > div { flex: 1; display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: bold;
+      color: var(--text-muted); background: var(--bg-panel); border: 2px dashed var(--text-muted); border-radius: 8px; opacity: .88; }
+    #dropZones > div.over { color: var(--text-main); border-color: #0a84ff; opacity: .96; }
+
     /* Nothing in a shown document that is position: fixed may cover the toolbar or the jump buttons. */
     #richDiffViewer { contain: layout; }
 
@@ -257,6 +264,7 @@
     .rich-diff-viewer pre > [data-md-note] > * { display: inline-block; background: var(--color-canvas-subtle); padding-inline-start: .8em; }
     /* A line break has no colour to take, and neither has a picture. */
     .rich-diff-viewer [data-diff-br]::before { content: "\21B5"; padding: 0 .15em; font-size: .85em; }
+    .rich-diff-viewer [data-diff-unseen]::before { content: attr(data-diff-unseen); padding: 0 .15em; font-size: .85em; unicode-bidi: isolate; direction: ltr; }
     .md-pic { position: relative; display: inline-block; max-width: 100%; }
     .rich-diff-viewer .md-pic :is(img, picture) { opacity: 1; filter: none; }
     .md-pic::before, .md-pic-was::before {
@@ -296,6 +304,13 @@
 
     /* Regular strikethrough coming from Markdown itself */
     .rich-diff-viewer del:not([data-diff]) { text-decoration: line-through; background-color: transparent; }
+
+    #richDiffViewer:focus { outline: none; } /* it has the focus for the keys, not as something to act on */
+
+    /* A listing (text that is not Markdown) is read line by line: nothing of it is out of sight to the right. */
+    .rich-diff-viewer.listing pre, .rich-diff-viewer.listing pre > code,
+    .rich-diff-viewer pre[data-front-matter], .rich-diff-viewer pre[data-front-matter] > code { white-space: pre-wrap; overflow-wrap: anywhere; }
+    .rich-diff-viewer pre[data-front-matter] [data-md-note] { display: none; } /* settings have no code language to tell of */
 
     /* The 1-column / split toggle is consolidated into the toolbar's
        Inline / Split buttons (shared across Monaco / Markdown View / HTML
@@ -847,6 +862,7 @@
     </div>
   </div>
   <div class="toast" id="toast" role="status"></div>
+  <div id="dropZones" aria-hidden="true"><div data-side="before">BEFORE</div><div data-side="after">AFTER</div></div>
 
   <div class="main-container" id="mainContainer">
     <div id="diffEditor" style="width: 100%; height: 100%;"></div>
@@ -883,7 +899,7 @@
       <div id="mdTocList" class="md-toc-list"></div>
       <div id="mdTocResizer" class="md-toc-resizer" title="目次の幅を変える"></div>
     </div>
-    <div id="richDiffViewer" class="rich-diff-viewer markdown-body"></div>
+    <div id="richDiffViewer" tabindex="-1" class="rich-diff-viewer markdown-body"></div>
     <div id="settingsPanel" class="settings-panel" role="dialog" aria-label="Default View">
       <div class="settings-head">Default View</div>
       <div class="settings-row">
@@ -1202,7 +1218,8 @@
     // that), and a sign without a width is none. Only what belongs together is put together: a 神 of its
     // own kind stays that.
     const ODD_SIGN = /[\u0300-\u036f\u3099\u309a\u1100-\u11ff\u200b\u2060\ufeff]/;
-    const plain = (s) => (!ODD_SIGN.test(s) ? s : s.replace(/[^\u0300-\u036f\u3099\u309a][\u0300-\u036f\u3099\u309a]+|[\u1100-\u11ff]+/g, (m) => m.normalize('NFC')).replace(/[\u200b\u2060\ufeff]/g, ''));
+    const composed = (s) => s.replace(/[^\u0300-\u036f\u3099\u309a][\u0300-\u036f\u3099\u309a]+|[\u1100-\u11ff]+/g, (m) => m.normalize('NFC'));
+    const plain = (s) => (!ODD_SIGN.test(s) ? s : composed(s).replace(/[\u200b\u2060\ufeff]/g, ''));
     function norm(s){ return plain(s || '').replace(/\s+/g, ' ').trim(); }
 
     // "Did the visible text change?" -- deliberately NOT norm(). HTML collapses runs of
@@ -1547,11 +1564,13 @@
     const nameOf = (el) => el.localName === 'br' && el.hasAttribute(PARA) ? 'para' : el.localName;
     function runTokens(R, pre){
       const out = [];
+      // Code is there to be copied: a sign without a width counts in it.
+      const CODE = 'code, kbd, samp, tt, pre', inCode = (at) => pre || !!R.root.closest(CODE) || R.wraps.some((w) => w.matches(CODE) && R.span.get(w)[0] <= at && at < R.span.get(w)[1]);
       let at = 0, held = 0; // held: signs without a width before the first word
       const put = (t) => { t.s -= held; held = 0; out.push(t); };
       for (const t of tokenize(R.text)){
         const atom = R.atoms.get(at);
-        const space = !atom && blankText(t), says = atom || space ? t : plain(t);
+        const space = !atom && blankText(t), says = atom || space ? t : ODD_SIGN.test(t) && inCode(at) ? composed(t) : plain(t);
         if (!says){ // it goes with the word before it
           if (out.length) out[out.length - 1].e += t.length; else held += t.length;
           at += t.length;
@@ -2347,7 +2366,7 @@
         }
         const out = [];
         parts.sort((x, y) => x[0] - y[0]).forEach((p) => { const last = out[out.length - 1]; if (last && p[0] <= last[1]) last[1] = Math.max(last[1], p[1]); else out.push(p); });
-        return out.join(' ');
+        return out.length === 1 && out[0][0] === 0 && out[0][1] === t.e - t.s ? 'all' : out.join(' '); // the same word can be longer on one side: see plain
       };
       const loneWraps = (R, map, side, other, out) => {
         for (const w of R.wraps){
@@ -2377,7 +2396,7 @@
       o2n.forEach((n, o) => {
         if (isBareSpan(o) && isBareSpan(n)) return;
         const x = O.span.get(o), y = N.span.get(n);
-        const part = (sp, t) => { const s = Math.max(sp[0], t.s), e = Math.min(sp[1], t.e); return s < e ? (s - t.s) + '-' + (e - t.s) : ''; };
+        const part = (sp, t) => { const s = Math.max(sp[0], t.s), e = Math.min(sp[1], t.e); return s >= e ? '' : s === t.s && e === t.e ? 'all' : (s - t.s) + '-' + (e - t.s); };
         const [lo, hi] = [[x, 0], [y, 1]].map(([sp, side]) => [firstAt(side, 'e', sp[0] + 1), firstAt(side, 's', sp[1])]).reduce((u, v) => [Math.min(u[0], v[0]), Math.max(u[1], v[1])]);
         for (let i = lo; i < hi; i++){
           const was = part(x, live[i][0]), is = part(y, live[i][1]);
@@ -2609,7 +2628,7 @@
       'data-diff', 'data-diff-block', 'data-diff-row', 'data-diff-attr', 'data-diff-pad',
       'data-diff-old-id', 'data-diff-attr-old', 'data-diff-old-tag', 'data-diff-wrap', 'data-diff-br',
       'data-diff-value', 'data-diff-old-value', 'data-diff-moved', 'data-diff-merged', 'data-diff-geo', 'data-diff-again',
-      'data-diff-gap', 'data-diff-whole', 'data-diff-paint', 'data-diff-hide', 'data-diff-para', 'data-diff-tuck', 'data-sync-beside'
+      'data-diff-gap', 'data-diff-whole', 'data-diff-paint', 'data-diff-hide', 'data-diff-para', 'data-diff-tuck', 'data-diff-unseen', 'data-sync-beside'
     ]);
 
     function attrMap(el){
@@ -3166,6 +3185,15 @@
       return !!fa && fa === TAG_FAMILY[b.tagName];
     }
 
+    // The table a row is only there to hold, as a mail lays out its page: such a row is no record of its
+    // own, it is that table.
+    function framed(tr){
+      return recall('framed', tr, () => {
+        const cells = tr.tagName === 'TR' ? rowCells(tr) : [], t = cells.length === 1 ? cells[0].querySelector('table') : null;
+        return t && norm(t.textContent) === norm(tr.textContent) ? t : null;
+      });
+    }
+
     // For table rows, when columns are added or removed, "the value of the
     // vanished column" and "the value of the new column" get mixed into the
     // full-text comparison, and the identity text (the first cell) shifts
@@ -3198,6 +3226,7 @@
     function contentSimilarity(a, b){
       if (!sameTagFamily(a, b)) return 0;
       if (sameId(a, b)) return 1;
+      if (framed(a) && framed(b)) return nodeSimilarity(framed(a), framed(b));
       if (a.tagName === 'TR' && b.tagName === 'TR'){
         const f = rowFieldSimilarity(a, b);
         if (f !== null) return f;
@@ -3577,6 +3606,7 @@
       // Only an id present on BOTH sides counts, so this can never invent a pairing that
       // similarity would otherwise have rejected -- it only decides between candidates.
       if (sameId(a, b)) return 1;
+      if (framed(a) && framed(b)) return nodeSimilarity(framed(a), framed(b));
       // Between table rows, identity text and full-text overlap are counted
       // using only the columns that remain in both tables. For a table whose
       // column count didn't change, "remaining columns" equals "all
@@ -3736,7 +3766,8 @@
     // and where the two are built alike: a name and its state.) Or most of the words are the same.
     function sameSlot(oldEl, newEl){
       if (oldEl.tagName !== newEl.tagName || oldEl.className !== newEl.className) return false;
-      const x = diffableChildren(oldEl), y = diffableChildren(newEl), built = (list) => list.map((c) => c.localName + '.' + c.className).join();
+      const held = (el) => (framed(el) ? Array.from(framed(el).rows) : diffableChildren(el));
+      const x = held(oldEl), y = held(newEl), built = (list) => list.map((c) => c.localName + '.' + c.className).join();
       const heads = [oldEl, newEl].every((el) => el.tagName === 'TR' && rowCells(el).every((c) => c.tagName === 'TH'));
       const alike = oldEl.tagName !== 'TR' && x.length > 1 && built(x) === built(y);
       const says = (c) => { const t = norm(c.textContent); return t.length > 3 || (heads && t) || (alike && /[\p{L}\p{N}]/u.test(t)); };
@@ -3810,7 +3841,7 @@
     const ABOUT = /^(は|が|も|是|is|are|was|were|has|have|will|must)$/i;
 
     // The same but for a value or a word: 1 if most of the words are the same or what stands first in them,
-    // 2 if what they are about is: the label, or what a sentence of the same words says something about.
+    // 2 if the label is, 3 if only a figure under it differs, or it is a sentence of the same words about the same.
     function wordedAlike(x, y){
       if (!sameTagFamily(x.el, y.el)) return 0;
       const [[p, k], [q, l]] = [x, y].map(calledOf);
@@ -3818,13 +3849,15 @@
       const [a, b] = [x, y].map(termsOf), first = k && k === l ? 1 : 0;
       let i = 0;
       while (i < a.length && a[i] === b[i]) i++;
-      if (i > 1 && /^[:\uff1a=\uff1d]$/.test(a[i - 1])) return 2;
+      const words = (t) => t.filter((w) => !/^[0-9\uff10-\uff19]/.test(w)).join(' ');
+      if (i > 1 && /^[:\uff1a=\uff1d]$/.test(a[i - 1])) return words(a) === words(b) ? 3 : 2;
       if ((!first && x.el.localName === 'tr') || !mostly(a, b)) return first; // (the rows of a table are worded alike)
-      return i > 1 && (first || a.slice(1, i).some((t) => ABOUT.test(t))) ? 2 : 1; // ("server 3" and "server 17" only start alike)
+      return i > 1 && (first || a.slice(1, i).some((t) => ABOUT.test(t))) ? 3 : 1; // ("server 3" and "server 17" only start alike)
     }
     // Of parts worded alike each may say today what the next one said before, and nothing went anywhere: so it is if
     // both where it stood and where it stands something of the kind is there in the other document too, saying something new.
-    // (One end is enough if the two are about the same: the other part may be gone, or have lost its line.)
+    // (One end is enough if the two are about the same: the other part may be gone, or have lost its line. Not if only
+    // their label is, a person's say, with something new to do: unless what they say is being handed on.)
     function reworded(was, now){
       const [mine, yours] = partsBy || [], x = mine && mine.of.get(was), y = yours && yours.of.get(now);
       if (!x || !y) return false;
@@ -3834,10 +3867,13 @@
       const alike = (v, w) => !v || v.says === w.says || wordedAlike(v, w) > 0;
       const ends = pair.map((z, side) => {
         const there = (side ? mine : yours).parts.get(z.key) || [], near = there.length > 40 ? there.slice(Math.max(0, z.at - 3), z.at + 4) : there;
-        return Math.max(0, ...near.map((o) => (o === pair[1 - side] ? 0 : o.says === z.says ? 1 // (it is still there)
-          : (there.length === z.list.length && o.at === z.at && [-1, 1].every((d) => alike(z.list[z.at + d], there[z.at + d]))) || !z.list.some((other) => other.says === o.says) ? wordedAlike(z, o) : 0)));
+        return Math.max(0, ...near.map((o) => {
+          const n = o === pair[1 - side] ? 0 : o.says === z.says ? 1 // (it is still there)
+            : (there.length === z.list.length && o.at === z.at && [-1, 1].every((d) => alike(z.list[z.at + d], there[z.at + d]))) || !z.list.some((other) => other.says === o.says) ? wordedAlike(z, o) : 0;
+          return n === 2 && saidBy[side].has(lettersOf(o.says)) ? 3 : n;
+        }));
       });
-      return ends.includes(2) || (ends.includes(1) && !!x.label && x.label === y.label) || !ends.includes(0);
+      return ends.includes(3) || (ends.some((n) => n > 0) && !!x.label && x.label === y.label) || !ends.includes(0);
     }
 
     // What stands word for word in another run went there: it did not turn into what has its place now.
@@ -4074,8 +4110,10 @@
           if (c.tagName === 'TD' || c.tagName === 'TH') ok.push(norm(c.textContent));
         for (let c = newHead.firstElementChild; c; c = c.nextElementSibling)
           if (c.tagName === 'TD' || c.tagName === 'TH') nk.push(norm(c.textContent));
-        const keyed = (tr) => tr.firstElementChild.localName === 'th' && !!tr.querySelector(':scope > td'), ops = !ok.length || !nk.length ? null
-          : ok.length === nk.length && keyed(oldHead) && keyed(newHead) ? [{ op: 0, items: nk }] : diffSeq(ok, nk, 20000); // (a table of names and values has no row of headings)
+        // A table of names and values has no row of headings: unless the rows below go by the same order as this one.
+        const keyed = (tr) => tr.firstElementChild.localName === 'th' && !!tr.querySelector(':scope > td'), byName = ok.map((t, i) => [i, nk.indexOf(t)]);
+        const ops = !ok.length || !nk.length ? null
+          : ok.length === nk.length && keyed(oldHead) && keyed(newHead) && !(new Set(ok).size === ok.length && byName.every(([, n]) => n >= 0) && columnsStayed(oldTable, newTable, byName) < 0) ? [{ op: 0, items: nk }] : diffSeq(ok, nk, 20000);
         if (ops){
           const cols = [];
           let oi = 0, ni = 0;
@@ -4125,7 +4163,10 @@
           }
           if (oi === ok.length && ni === nk.length) m = { cols: merged, oldCols: ok.length, newCols: nk.length };
           if (m && ok.length === nk.length && merged.length > ok.length
-            && columnsStayed(oldTable, newTable, merged.filter((c) => c.o >= 0 && c.n >= 0).map((c) => [c.o, c.n]))) m.cols = ok.map((t, i) => ({ o: i, n: i }));
+            && columnsStayed(oldTable, newTable, merged.filter((c) => c.o >= 0 && c.n >= 0).map((c) => [c.o, c.n])) > 0) m.cols = ok.map((t, i) => ({ o: i, n: i }));
+          // What came under a heading that is gone from another place is the same column, somewhere else.
+          const once = (list, t) => t && list.indexOf(t) === list.lastIndexOf(t);
+          if (m) m.moved = m.cols.filter((c) => c.n < 0 && once(ok, ok[c.o]) && once(nk, ok[c.o])).map((c) => [c.o, nk.indexOf(ok[c.o])]).filter(([, n]) => m.cols.some((c) => c.n === n && c.o < 0));
         }
       }
       tableColMaps.set(newTable, m);
@@ -4135,13 +4176,14 @@
     // Do the values say that the columns are where they were, whatever the headings say now? A row
     // that is the same from cell to cell speaks for it, unless it fits the headings just as well;
     // a row that is the same only when its cells are taken by their headings speaks against it.
+    // Gives how many more speak for it than against.
     function columnsStayed(oldTable, newTable, byName){
       const rows = (t) => { const g = tableGrid(t); return g.filled.slice(g.head).map((r) => Array.from(r, (c) => (c ? norm(c.textContent) : ''))); };
       const line = (cells) => cells.join('\u0001'), some = (r, k) => line(byName.map((c) => r[c[k]] || ''));
       const now = rows(newTable), place = new Set(now.map(line)), name = new Set(now.map((r) => some(r, 1)));
       let stayed = 0;
       rows(oldTable).forEach((r) => { stayed += (place.has(line(r)) ? 1 : 0) - (name.has(some(r, 0)) ? 1 : 0); });
-      return stayed > 0;
+      return stayed;
     }
 
     // When the old and new documents have different column counts, putting a
@@ -4246,7 +4288,7 @@
         for (const [x, y] of alignRuns(sim, o - o0, n - n0)) m.set(o0 + x, n0 + y);
       }
       // (The headings themselves go by their names all the same.)
-      const stayed = go.width === gn.width && go.names.some((t, x) => m.get(x) !== x) && columnsStayed(oldTable, newTable, Array.from(m));
+      const stayed = go.width === gn.width && go.names.some((t, x) => m.get(x) !== x) && columnsStayed(oldTable, newTable, Array.from(m)) > 0;
       gridMaps.set(newTable, { head: m, body: stayed ? new Map(go.names.map((t, x) => [x, x])) : m });
       return gridColumnMap(oldTable, newTable, body);
     }
@@ -4298,9 +4340,13 @@
 
       const oldTable = oldTr.closest('table'), newTable = newTr.closest('table');
       let pairs = null; // [old index, new index], in order; -1 for the side without a cell
+      const elsewhere = new Set(); // the cells of a column that only stands somewhere else
       if (oldTable && newTable && !hasSpans(oldTr) && !hasSpans(newTr)){
         const info = columnMap(oldTable, newTable);
-        if (info && oc.length === info.oldCols && nc.length === info.newCols) pairs = info.cols.map((c) => [c.o, c.n]);
+        if (info && oc.length === info.oldCols && nc.length === info.newCols){
+          pairs = info.cols.map((c) => [c.o, c.n]);
+          info.moved.forEach(([o, n]) => { if (nodeSig(oc[o]) === nodeSig(nc[n])) elsewhere.add(oc[o]).add(nc[n]); });
+        }
       }
       const known = !!pairs, numberOf = (c) => /^(.*?)(\d+)$/.exec(norm(c.textContent));
       const counted = oc.length > 1 && nc.length > 1 && oc[0].tagName === 'TD' && nc[0].tagName === 'TD' && rowsRun(oldTr.parentNode, newTr.parentNode)
@@ -4328,11 +4374,13 @@
           if (nc[n].outerHTML !== before) changed = true;
         } else if (n >= 0){
           markInserted(nc[n], tally); changed = true;
+          if (elsewhere.has(nc[n])) nc[n].setAttribute('data-diff-moved', '');
         } else {
           // Inserted directly here since insertDeletedChild forbids adding a cell to a row.
           const clone = newTr.ownerDocument.importNode(oc[o], true);
           if (swappedUnits) swappedUnits.add(oc[o]);
           markDeleted(clone, tally);
+          if (elsewhere.has(oc[o])) clone.setAttribute('data-diff-moved', '');
           const at = place[k] && place[k].parentNode === newTr ? place[k] : null;
           const over = known ? null : mergedInto(oc[o], newTr, oldTable, newTable);
           if (over && leftRuns){
@@ -5058,6 +5106,44 @@
       moved.forEach(([k, was, now]) => [was, now].concat(copies.filter((m) => norm(m.textContent).replace(/\s+/g, '') === k)).forEach((m) => m.setAttribute('data-diff-moved', '')));
     }
 
+    // A sign with no look of its own (one that turns the reading order round, a soft hyphen) cannot be red or
+    // green. Where it is all that changed its number stands there, as the sign for a line break does.
+    const UNSEEN = /[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufeff\uffa0]+/g;
+    function settleUnseen(doc){
+      if (doc.body.textContent.search(UNSEEN) < 0) return;
+      const bare = (list) => list.map((n) => n.data).join('').replace(UNSEEN, ''), markOf = (n) => n.parentElement.closest('ins[data-diff], del[data-diff], [data-diff-block]');
+      const alone = [], walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+      let run = []; // what went and what came in its place
+      const side = (list, kind) => list.filter((x) => x.kind === kind).map((x) => x.n), same = (list) => { const says = bare(side(list, 'ins')); return !!says && bare(side(list, 'del')) === says; };
+      const close = () => {
+        const parts = same(run) ? [run] : run.reduce((all, x, i) => { if (!i || (x.kind === 'del' && run[i - 1].kind === 'ins')) all.push([]); all[all.length - 1].push(x); return all; }, []);
+        parts.forEach((part) => { const all = same(part); part.forEach(({ n }) => { if (n.data.search(UNSEEN) >= 0 && (all || !bare([n]).trim())) alone.push(n); }); });
+        run = [];
+      };
+      while (walker.nextNode()){
+        const n = walker.currentNode;
+        if (SKIP_TAGS.has(n.parentNode.tagName) || n.parentNode.closest('svg, select, textarea')) continue;
+        const m = markOf(n), kind = m && (m.getAttribute('data-diff') || m.getAttribute('data-diff-block'));
+        if (kind) run.push({ n, kind });
+        else if (!blankText(n.data)) close();
+      }
+      close();
+      if (!alone.length) return;
+      const gone = new Set(alone.map(markOf).filter((m) => m.localName === 'del').map((m) => m.textContent));
+      (leftRuns || []).forEach((r) => r.nodes.querySelectorAll('del[data-diff]').forEach((m) => { // what the before pane shows
+        if (!gone.has(m.textContent)) return;
+        const texts = doc.createTreeWalker(m, NodeFilter.SHOW_TEXT);
+        while (texts.nextNode()) alone.push(texts.currentNode);
+      }));
+      alone.forEach((n) => Array.from(n.data.matchAll(UNSEEN)).reverse().forEach((hit) => {
+        const signs = hit.index ? n.splitText(hit.index) : n, el = doc.createElement('span');
+        if (signs.data.length > hit[0].length) signs.splitText(hit[0].length);
+        el.setAttribute('data-diff-unseen', Array.from(hit[0], (c) => 'U+' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')).join(' '));
+        signs.replaceWith(el);
+        el.append(signs);
+      }));
+    }
+
     // Take the temporary run elements out again. One that was added or removed as a whole
     // becomes an ordinary mark. One that carries marks inside a flex or grid container
     // stays: the marks would otherwise each become an item of that container.
@@ -5131,6 +5217,7 @@
       settleShapes(newDoc);
       unwrapRuns(newDoc);
       settleSentences(newDoc);
+      settleUnseen(newDoc);
       settleRenumberedLinks(newDoc);
       settleGridRows(newDoc);
       markSelects(newDoc);
@@ -6575,6 +6662,30 @@
       parent.postMessage({ __htmlKey: 'togglePreview' }, '*');
     }
   }, true);
+  // Heard after every listener of the page, those on window too: put up anew, as the last one, when
+  // the event comes in. What the page has stopped or used itself is then known.
+  function lastly(type, fn){
+    window.addEventListener(type, function(){ window.removeEventListener(type, fn); window.addEventListener(type, fn); }, true);
+  }
+  // Files dragged in over a pane are not seen by the tool, which has to put up its drop areas: say so.
+  // A drag that began in the page (a picture pulled along) carries 'Files' too.
+  var ownDrag = false;
+  var filesDragged = function(e){ return !ownDrag && !!e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types, 'Files') >= 0; };
+  window.addEventListener('dragstart', function(){ ownDrag = true; }, true);
+  window.addEventListener('dragend', function(){ ownDrag = false; }, true);
+  window.addEventListener('dragenter', function(e){ if (filesDragged(e)) parent.postMessage({ __htmlDrag: true }, '*'); }, true);
+  // Let go of before the areas are up, a file would be opened in the pane.
+  ['dragover', 'drop'].forEach(function(type){ window.addEventListener(type, function(e){ if (filesDragged(e)) e.preventDefault(); }); });
+  // Side by side the pane is as high as its page and the tool does the scrolling. The arrow and page
+  // keys reach it from here by themselves, Space does not.
+  lastly('keydown', function(e){
+    if (e.key !== ' ' || !e.isTrusted || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (document.documentElement.scrollHeight > window.innerHeight + 1) return;
+    var el = e.composedPath()[0];
+    if (el.closest && el.closest('input, textarea, select, button, summary, [contenteditable]')) return;
+    e.preventDefault();
+    parent.postMessage({ __htmlKey: e.shiftKey ? 'pageUp' : 'pageDown' }, '*');
+  });
   function findTarget(raw){
     var id = String(raw || '').replace(/^#/, '');
     if (!id) return null;                     // href="#" goes to the top
@@ -6588,12 +6699,36 @@
   // Go there by hand instead: the fragment is set for :target and hashchange, which tabs and
   // small routers are built on, and the place is scrolled to. The page's own handlers come
   // first, and one that cancels the click has the last word.
-  function fragmentOf(e){
+  function linkAt(e){
     var el = e.composedPath ? e.composedPath()[0] : e.target;
     if (el && el.nodeType !== 1) el = el.parentElement;
-    var a = el && el.closest ? el.closest('a[href], area[href]') : null;
+    return el && el.closest ? el.closest('a, area') : null; // an SVG link may say xlink:href
+  }
+  function fragmentOf(e){
+    var a = linkAt(e);
     var raw = a ? (a.getAttribute('href') || '').trim() : '';
     return raw.charAt(0) === '#' ? raw : null;
+  }
+  // A link to another page. The pane could only load it into itself, or open a tab that inherits
+  // the sandbox: the tool is told the address and opens it.
+  function outsideOf(e){
+    var a = linkAt(e);
+    if (!a || a.hasAttribute('download')) return null;
+    var raw = a.getAttribute('href');
+    if (raw === null) raw = a.getAttributeNS('http://www.w3.org/1999/xlink', 'href');
+    if (raw === null || raw.trim().charAt(0) === '#') return null;
+    try {
+      var url = new URL(raw.trim(), a.baseURI);
+      return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null;
+    } catch (err) { return null; }
+  }
+  function takenOver(e){
+    var raw = fragmentOf(e);
+    if (raw !== null) return function(){ follow(raw); };
+    var url = outsideOf(e);
+    if (url === null) return null;
+    // A click mirrored into the other pane is only stopped, so that one tab opens and not two.
+    return function(){ if (e.isTrusted) parent.postMessage({ __htmlLink: url }, '*'); };
   }
   function follow(raw){
     try { if (location.hash !== raw) location.replace('about:srcdoc' + raw); } catch (err) {}
@@ -6603,25 +6738,28 @@
     settleSoon();
   }
   window.addEventListener('click', function(e){
-    var raw = fragmentOf(e);
-    if (raw === null) return;
+    var go = takenOver(e);
+    if (!go) return;
     ['stopPropagation', 'stopImmediatePropagation'].forEach(function(name){
       var native = e[name];
       e[name] = function(){
         native.call(e);
         if (e.defaultPrevented) return;
         e.preventDefault();
-        setTimeout(function(){ follow(raw); }, 0);
+        setTimeout(go, 0);
       };
     });
   }, true);
-  window.addEventListener('click', function(e){
-    var raw = fragmentOf(e);
-    if (raw === null || e.defaultPrevented) return;
+  lastly('click', function(e){
+    var go = takenOver(e);
+    if (!go || e.defaultPrevented) return;
     e.preventDefault();
-    follow(raw);
+    go();
   });
-  window.addEventListener('auxclick', function(e){ if (fragmentOf(e) !== null) e.preventDefault(); });
+  lastly('auxclick', function(e){
+    if (fragmentOf(e) !== null) e.preventDefault();
+    else if (e.button === 1 && !e.defaultPrevented && outsideOf(e) !== null) { e.preventDefault(); takenOver(e)(); }
+  });
 
   // A deleted block in the single column belongs to no script and no :target rule of the page:
   // whatever opens its successor -- getElementById, a class put on every .panel -- passes it
@@ -7856,7 +7994,7 @@
   // long list or table when the change is near its bottom would leave nothing visibly
   // changed on screen.
   var JUMP_MARK_SEL = 'ins[data-diff], del[data-diff], [data-diff-block], [data-diff-attr], [data-diff-value]';
-  var JUMP_MEDIA_SEL = 'img, svg, video, canvas';
+  var JUMP_MEDIA_SEL = 'img, svg, video, canvas, [data-diff-unseen]';
   var JUMP_BLOCK_DISPLAY = { 'block': 1, 'list-item': 1, 'flex': 1, 'grid': 1, 'table': 1, 'flow-root': 1 };
   // A mark with no letter, digit or image (e.g. only the newline between blocks) changes
   // nothing on screen, so jumping to it would look like the button did nothing.
@@ -8326,6 +8464,13 @@
   function byReader(){ return Date.now() - operated < 1000; }
   function control(el){ var l = el.closest('label'); return el.matches('input,select,textarea,option') ? el : l ? l.control : null; }
   function strike(el, k){ ['keydown', 'keyup'].forEach(function(t){ el.dispatchEvent(new KeyboardEvent(t, { key: k.key, code: k.code, bubbles: true, cancelable: true, composed: true })); }); }
+  // Some parts answer to the button going down and not to the click: the tabs of Radix UI, some menus.
+  function hold(el){
+    ['pointerdown', 'mousedown', 'pointerup', 'mouseup'].forEach(function(t){
+      var init = { bubbles: true, cancelable: true, composed: true, view: window, detail: 1, buttons: /down$/.test(t) ? 1 : 0, pointerId: 1, pointerType: 'mouse', isPrimary: true };
+      el.dispatchEvent(/^pointer/.test(t) ? new PointerEvent(t, init) : new MouseEvent(t, init));
+    });
+  }
   function press(el, e){
     var init = { bubbles: true, cancelable: true, composed: true, view: window };
     if (e) ['detail', 'clientX', 'clientY', 'screenX', 'screenY', 'button', 'ctrlKey', 'shiftKey', 'altKey', 'metaKey'].forEach(function(k){ init[k] = e[k]; });
@@ -8369,7 +8514,7 @@
       if (!el.matches('input,select,textarea') || el.type === 'file' || el.type === 'password') return;
       d = describe(el);
       tell({ kind: 'value', event: type, to: d, value: el.value, checked: !!el.checked, picked: el.localName === 'select' ? Array.prototype.map.call(el.selectedOptions, function(o){ return [o.value, o.index]; }) : null });
-    } else if (type === 'keydown' && /^(Arrow|Home|End|Page|Escape)/.test(e.key) && !/^(select-one|radio|range)$/.test(el.type || '')){
+    } else if (type === 'keydown' && !/^(select-one|radio|range)$/.test(el.type || '')){ // what a button does on its own with a key comes as a click
       tell({ kind: 'key', to: el === document.body ? null : describe(el), key: e.key, code: e.code });
     }
   }
@@ -8477,6 +8622,11 @@
     hovered = now;
   }
 
+  // Is it open, chosen or pressed like its counterpart? null: neither says.
+  function agrees(el, state){
+    var now = stateOf(el), all = Object.keys(state || {}).filter(function(k){ return k in now; });
+    return all.length ? all.every(function(k){ return now[k] === state[k]; }) : null;
+  }
   function replay(op){
     if (op.kind === 'here'){ within = op.to ? counterpart(op.to) : null; return; }
     if (op.kind === 'hover'){ hover(op.to ? counterpart(op.to) : null); return; }
@@ -8497,9 +8647,15 @@
     operated = 0; // what this sets off is not sent back
     try {
       if (op.kind === 'click'){
-        var now = stateOf(el), same = false, k;
-        for (k in op.state) if (k in now){ same = now[k] === op.state[k]; if (!same) break; }
-        if (!same) press(el);
+        if (agrees(el, op.state) !== true) press(el);
+        setTimeout(function(){ // still behind?
+          if (agrees(el, op.state) !== false) return;
+          if (LIVE) takeOff(true);
+          operated = 0;
+          try { hold(el); } catch (err) {}
+          if (LIVE) putOn();
+          settleSoon();
+        }, 60);
       } else if (op.kind === 'open'){
         if (el.localName === 'details') el.open = op.open;
         else if (el.localName === 'dialog' && !el.hasAttribute('popover')){ if (!op.open && el.open) el.close(); }
@@ -8688,9 +8844,10 @@
   var within = null;
   function doorAt(root){ var i = doors.map(function(d){ return d.root; }).indexOf(root); return doorY(root) + Math.max(0, i) * 1e-6; }
   // What a reader would do to it, on this side and on the other.
-  function operate(part){
-    operated = Date.now(); spare = 3;
+  function operate(part, down){
     var el = part.el, c = el && !part.hover ? control(el) : null, d;
+    if (down && (part.hover || part.pick || c || el.localName === 'summary')) return;
+    operated = Date.now(); spare = 3;
     if (part.step){
       var arrow = part.forth ? 'ArrowRight' : 'ArrowLeft', was = part.mates.filter(shownNow)[0];
       var key = { kind: 'key', to: null, key: arrow, code: arrow };
@@ -8716,7 +8873,7 @@
       tell({ kind: 'value', event: 'change', to: d, value: c.value, checked: c.checked });
     } else {
       d = describe(el);
-      press(el);
+      (down ? hold : press)(el);
       setTimeout(function(){ tell({ kind: 'click', to: d, state: stateOf(el) }); }, 0);
     }
   }
@@ -8760,8 +8917,10 @@
         return;
       }
       var part = still ? partFor(still) : null;
-      // The same part is not pressed twice, or a toggle would close again; steps are walked.
-      if (part && (part.step || tried.indexOf(part.el) < 0)){ tried.push(part.el); operate(part); }
+      // The same part is not pressed twice, or a toggle would close again; steps are walked. One
+      // that is still shut after two looks may answer to the button going down.
+      var times = part && !part.step ? tried.filter(function(el){ return el === part.el; }).length : 0;
+      if (part){ tried.push(part.el); if (!times || times === 2) operate(part, times === 2); }
       if (still && !shown && (!part || (left < 9 && !part.step) || left < 3)){
         shown = { el: root, to: describe(root) };
         tell({ kind: 'show', to: shown.to, on: true });
@@ -8834,6 +8993,7 @@ html:not([data-diff-side]) [data-diff-whole=""]{ white-space:nowrap; }
 [data-diff-merged]{ margin:0 .35em; }
 /* A line break has no colour to take. Show the sign for one where it was added or removed. */
 [data-diff-br]::before{ content:"\\21B5"; padding:0 .15em; font-size:.85em; }
+[data-diff-unseen]::before{ content:attr(data-diff-unseen); padding:0 .15em; font-size:.85em; unicode-bidi:isolate; direction:ltr; }
 [data-diff-shown]{ display:block !important; visibility:visible !important; opacity:1 !important; max-height:none !important; }
 tr[data-diff-shown]{ display:table-row !important; }
 :is(td,th)[data-diff-shown]{ display:table-cell !important; }
@@ -9145,6 +9305,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       settleShapes(now.doc);
       unwrapRuns(now.doc);
       settleSentences(now.doc);
+      settleUnseen(now.doc);
       normalizeTables(now.doc);
       mdTellUnseen(now.doc.body);
       return now.doc;
@@ -9254,15 +9415,37 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
 
     function scheduleAutoSave() {
       clearTimeout(autoSaveTimer);
-      autoSaveTimer = setTimeout(saveAutoSave, 500);
+      autoSaveTimer = setTimeout(() => { autoSaveTimer = null; saveAutoSave(); }, 500);
     }
+    // A save still waiting would be lost with the page. Only a waiting one: nothing comes back after Clear.
+    function flushAutoSave() {
+      if (autoSaveTimer === null) return;
+      clearTimeout(autoSaveTimer);
+      autoSaveTimer = null;
+      saveAutoSave();
+    }
+    window.addEventListener('pagehide', flushAutoSave);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushAutoSave(); });
 
     function clearAutoSave() {
       clearTimeout(autoSaveTimer);
+      autoSaveTimer = null;
       try { sessionStorage.removeItem(AUTO_SAVE_KEY); } catch (e) {}
     }
 
+    // A view asked for a moment from now (the editors settle first) is not meant once other texts have come.
+    let viewTimer = null;
+    const cancelViewSoon = () => clearTimeout(viewTimer);
+    function openViewSoon(mode) {
+      cancelViewSoon();
+      viewTimer = setTimeout(() => {
+        if (isRichDiffView) return;
+        if (mode === 'html') richView.openHtml(); else richView.openMarkdown();
+      }, 150);
+    }
+
     function restoreAutoSave() {
+      cancelViewSoon();
       let raw;
       try { raw = sessionStorage.getItem(AUTO_SAVE_KEY); } catch (e) { return; }
       if (!raw) return;
@@ -9278,23 +9461,20 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
           // An old payload with no vm is treated as 'html' if the restored language is html,
           // otherwise as 'markdown'.
           const mode = d.vm || (d.l === 'html' ? 'html' : 'markdown');
-          setTimeout(() => {
-            if (isRichDiffView) return;
-            // Honour the saved mode as-is; do not re-detect from the text here.
-            if (mode === 'html') richView.openHtml(); else richView.openMarkdown();
-          }, 150);
+          openViewSoon(mode); // the saved mode as-is, not detected from the text again
         }
       } catch (e) {}
     }
 
     function fillEditors(b, a, lang) {
+      cancelViewSoon();
       quietly(() => { beforeModel.setValue(b); afterModel.setValue(a); });
       if (!lang) return;
       document.getElementById('langSelect').value = lang;
       monaco.editor.setModelLanguage(beforeModel, lang);
       monaco.editor.setModelLanguage(afterModel, lang);
     }
-    const closeView = () => { if (isRichDiffView) richView.close(); else richView.cancel(); };
+    const closeView = () => { cancelViewSoon(); if (isRichDiffView) richView.close(); else richView.cancel(); };
     // What Clear, or another link in the same tab, takes away; 「元に戻す」 puts it back.
     function takeState() {
       return { b: beforeModel.getValue(), a: afterModel.getValue(), l: document.getElementById('langSelect').value,
@@ -9306,6 +9486,63 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       fillEditors(s.b, s.a, s.l);
       if (s.view === 'html') richView.openHtml(); else if (s.view === 'markdown') richView.openMarkdown();
     }
+
+    // ===== The bytes of a dropped file =====
+    // decodeBytes of the plugin (plugin/skills/richdiff/bin/richdiff.mjs), for the browser. null: not a text.
+    const tryDecode = (label, bytes) => { try { return new TextDecoder(label, { fatal: true, ignoreBOM: true }).decode(bytes); } catch (e) { return null; } };
+    // ICU's Shift_JIS can let bad bytes through as private-use or control characters: not that reading then.
+    const BROKEN_CHARS = /[\u0080-\u009f\ue000-\uf8ff\ufffd]/;
+    const countOf = (text, re) => (text.match(re) || []).length;
+    // Damaged UTF-8? More characters beyond ASCII that came out right than ones that did not. Parts of
+    // Shift_JIS and EUC-JP read as two-byte UTF-8 too: those count only between ASCII (the é of European
+    // text), and unassigned and private-use characters count as not read.
+    function looksUtf8(text) {
+      const chars = Array.from(text);
+      let good = 0, bad = 0;
+      chars.forEach((c, i) => {
+        if (c <= '\x7f') return;
+        if (c === '\ufffd' || /[\p{Cn}\p{Co}]/u.test(c)) bad += 1;
+        else if (c >= '\u0800' || !(chars[i - 1] > '\x7f' || chars[i + 1] > '\x7f')) good += 1;
+      });
+      return good > bad;
+    }
+    function decodeBytes(bytes) {
+      const utf8 = (body, name) => {
+        const text = tryDecode('utf-8', body);
+        return text !== null ? { text, encoding: name, lossy: false }
+          : { text: new TextDecoder('utf-8', { ignoreBOM: true }).decode(body), encoding: name, lossy: true };
+      };
+      const head = Array.from(bytes.subarray(0, 4), (b) => b.toString(16).padStart(2, '0')).join('');
+      if (head.startsWith('efbbbf')) return utf8(bytes.subarray(3), 'UTF-8 (BOM)');
+      if (head === 'fffe0000' || head === '0000feff') return null; // UTF-32
+      if (head.startsWith('fffe') || head.startsWith('feff')) {
+        const le = head.startsWith('fffe');
+        const body = bytes.subarray(2, bytes.length - (bytes.length % 2));
+        return { text: new TextDecoder(le ? 'utf-16le' : 'utf-16be', { ignoreBOM: true }).decode(body), encoding: le ? 'UTF-16LE' : 'UTF-16BE', lossy: bytes.length % 2 === 1 };
+      }
+      if (bytes.includes(0) || String.fromCharCode(...bytes.subarray(0, 5)) === '%PDF-') return null;
+      const ascii = bytes.every((b) => b < 0x80);
+      // ISO-2022-JP is 7 bits only, so it passes as UTF-8 too: looked for first.
+      if (ascii && bytes.some((b, i) => b === 0x1b && bytes[i + 1] === 0x24 && (bytes[i + 2] === 0x42 || bytes[i + 2] === 0x40))) {
+        const text = tryDecode('iso-2022-jp', bytes);
+        if (text !== null) return { text, encoding: 'ISO-2022-JP', lossy: false };
+      }
+      const asUtf8 = utf8(bytes, ascii ? 'ASCII' : 'UTF-8');
+      // Damaged UTF-8 stays UTF-8: as Shift_JIS it would be garbage from end to end.
+      if (!asUtf8.lossy || looksUtf8(asUtf8.text)) return asUtf8;
+      // Read by both: the one with fewer half-width kana (of equals, the one with more kana).
+      const found = [['shift_jis', 'Shift_JIS'], ['euc-jp', 'EUC-JP']]
+        .map(([label, encoding]) => ({ text: tryDecode(label, bytes), encoding, lossy: false }))
+        .filter((c) => c.text !== null && !BROKEN_CHARS.test(c.text))
+        .sort((a, b) => countOf(a.text, /[\uff61-\uff9f]/g) - countOf(b.text, /[\uff61-\uff9f]/g)
+          || countOf(b.text, /[\u3041-\u30ff]/g) - countOf(a.text, /[\u3041-\u30ff]/g));
+      return found[0] || { text: asUtf8.text, encoding: 'UTF-8', lossy: true };
+    }
+    // The language a file's name stands for; '' leaves the select as it is.
+    const LANG_OF = { md: 'markdown', markdown: 'markdown', mdown: 'markdown', mkd: 'markdown', mdx: 'markdown', mdc: 'markdown', qmd: 'markdown', rmd: 'markdown', html: 'html', htm: 'html', xhtml: 'html',
+      js: 'javascript', mjs: 'javascript', cjs: 'javascript', jsx: 'javascript', ts: 'javascript', tsx: 'javascript',
+      py: 'python', css: 'css', json: 'json', java: 'java', sql: 'sql' };
+    const langOfName = (name) => { const ext = /\.([^.]+)$/.exec(name); return ext ? LANG_OF[ext[1].toLowerCase()] || 'plaintext' : ''; };
 
     // ===== Markdown View Width Resizer Logic =====
     const mdResizers = document.querySelectorAll('.md-resizer');
@@ -9392,7 +9629,8 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         minimap: { enabled: false }, renderOverviewRuler: true,
         occurrencesHighlight: false,
         selectionHighlight: false,
-        unicodeHighlight: { ambiguousCharacters: false, invisibleCharacters: false },
+        // A sign without a width gets a frame, or a line that differs by it alone would look the same. Not the spaces people type, nor what an emoji is made of.
+        unicodeHighlight: { ambiguousCharacters: false, invisibleCharacters: true, allowedCharacters: { '\u3000': true, '\u00a0': true, '\u202f': true, '\u200d': true, '\ufe0e': true, '\ufe0f': true } },
         smoothScrolling: true,
         cursorSmoothCaretAnimation: 'on',
       };
@@ -9581,6 +9819,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       document.getElementById('langSelect').addEventListener('change', (e) => {
         const lang = e.target.value; monaco.editor.setModelLanguage(beforeModel, lang); monaco.editor.setModelLanguage(afterModel, lang);
         saveAutoSave();
+        if (richViewMode === 'markdown') richView.openMarkdown(); // the language says how the text is read
       });
 
       // ========== 👁️ Markdown View / HTML View functionality ==========
@@ -10994,6 +11233,57 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
           });
         }
       }
+      // In a block that wraps (a listing, the settings at the top) a long line can take more rows on one
+      // side than on the other. levelCode has made the two sides the same number of lines; the line with
+      // fewer rows gets empty ones.
+      function levelWrapped(leftPane, rightPane) {
+        const rights = new Map(Array.from(rightPane.querySelectorAll('pre[data-md-code]')).map((pre) => [pre.dataset.mdCode, pre]));
+        const all = richDiffViewer.classList.contains('listing');
+        leftPane.querySelectorAll('pre[data-md-code]').forEach((pre) => {
+          const twin = rights.get(pre.dataset.mdCode);
+          if (twin && (all || pre.matches('[data-front-matter]') || twin.matches('[data-front-matter]'))) levelRowsOf([pre, twin].map((p) => p.querySelector('code')));
+        });
+      }
+      function levelRowsOf(codes) {
+        if (!codes[0] || !codes[1]) return;
+        const read = (code) => {
+          const nodes = [], walker = document.createTreeWalker(code, NodeFilter.SHOW_TEXT);
+          let text = '';
+          while (walker.nextNode()) { nodes.push({ n: walker.currentNode, from: text.length }); text += walker.currentNode.data; }
+          const place = (at) => { // the last node that begins at or before it
+            let lo = 0, hi = nodes.length - 1;
+            while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (nodes[mid].from <= at) lo = mid; else hi = mid - 1; }
+            return [nodes[lo].n, at - nodes[lo].from];
+          };
+          let from = 0;
+          const lines = text.split('\n').map((says) => { const line = { says, from, to: from + says.length }; from = line.to + 1; return line; });
+          const range = document.createRange(), height = parseFloat(getComputedStyle(code).lineHeight) || parseFloat(getComputedStyle(code).fontSize) * 1.45;
+          return { lines, place, rows: (line) => {
+            if (!line.says) return 1;
+            range.setStart(...place(line.from)); range.setEnd(...place(line.to));
+            // Only the boxes with a width: for a line begun right after a break, WebKit also gives an empty
+            // one at the end of the line before.
+            const boxes = Array.from(range.getClientRects()).filter((b) => b.width > 0);
+            if (!boxes.length) return 1;
+            return Math.max(1, Math.round((Math.max(...boxes.map((b) => b.bottom)) - Math.min(...boxes.map((b) => b.top))) / height));
+          } };
+        };
+        const [l, r] = codes.map(read), more = [];
+        // The same words wrap alike only in columns of the same width (the divider can be dragged).
+        const alike = Math.abs(codes[0].clientWidth - codes[1].clientWidth) <= 1;
+        for (let i = 0; i < Math.min(l.lines.length, r.lines.length); i++) {
+          if (alike && l.lines[i].says === r.lines[i].says) continue;
+          const d = l.rows(l.lines[i]) - r.rows(r.lines[i]);
+          if (d) more.push([d > 0 ? r : l, i, Math.abs(d)]);
+        }
+        // All measured; from the end, so that no place further up is moved by what is put in.
+        more.reverse().forEach(([side, i, rows]) => {
+          const [node, at] = side.place(side.lines[i].to), gap = document.createElement('span');
+          gap.setAttribute('data-align-spacer', '');
+          gap.textContent = '\n'.repeat(rows);
+          if (at <= 0) node.before(gap); else if (at < node.data.length) node.splitText(at).before(gap); else node.after(gap);
+        });
+      }
       function levelCode(leftPane, rightPane) {
         const rights = new Map(Array.from(rightPane.querySelectorAll('pre[data-md-code]')).map((pre) => [pre.dataset.mdCode, pre]));
         leftPane.querySelectorAll('pre[data-md-code]').forEach((pre) => {
@@ -11144,6 +11434,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         });
 
         levelCode(leftPane, rightPane);
+        levelWrapped(leftPane, rightPane);
         levelItems(leftPane, rightPane);
 
         // The running index markSyncIndex assigned before filtering directly becomes
@@ -11507,7 +11798,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       // time with every block, item and listing carrying the number of the line it begins on. What
       // raw HTML holds has none, and is looked for in the lines between the blocks around it.
       function mdPlaces(src){
-        const rows = (raw) => raw.split('\n').length - 1, tokens = marked.lexer(src), renderer = new marked.Renderer();
+        const rows = (raw) => raw.split('\n').length - 1, tokens = mdTokens(src), renderer = new marked.Renderer();
         const number = (list, at) => (list || []).forEach((t) => {
           t.line = at;
           if (t.type === 'list') t.items.reduce((i, item) => { item.line = i; number(item.tokens, i); return i + rows(item.raw); }, at);
@@ -11726,7 +12017,9 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         const side = frame === htmlDiffFrameLeft ? 'before'
           : frame === htmlDiffFrameRight ? 'after' : null;
         const parents = Array.isArray(data.parent) ? data.parent : [], more = Array.isArray(data.more) ? data.more : [];
-        const nodes = (texts) => Array.from(Array.isArray(texts) ? texts : [], (t, i) => ({ text: typeof t === 'string' ? t : '', parent: parents[i] < i ? parents[i] : -1, more: more[i] === true })); // a parent comes before its children
+        // The pane sends one short text for every block of the page. A page's own script can send anything.
+        const cut = (t) => (typeof t === 'string' ? t.slice(0, 2000) : '');
+        const nodes = (texts) => (Array.isArray(texts) ? texts.slice(0, 20000) : []).map((t, i) => ({ text: cut(t), parent: parents[i] < i ? parents[i] : -1, more: more[i] === true })); // a parent comes before its children
         const beforeLines = side === 'after' ? null
           : resolveJumpTree(nodes(data.before), beforeModel ? beforeModel.getValue() : '');
         const afterLines = side === 'before' ? null
@@ -11738,7 +12031,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         openJumpMenu(r.left + (data.x || 0), r.top + (data.y || 0), {
           beforeLine: b.line, beforeEnd: b.end,
           afterLine: a.line, afterEnd: a.end,
-          selText: data.selText || '',
+          selText: cut(data.selText),
           hit: data.hit,
         }, { hint: data.type !== 'jumpctx' });
       });
@@ -12046,6 +12339,77 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         richDiffViewer.scrollTo({ top, behavior: smooth ? 'smooth' : 'auto' });
         return top;
       }
+
+      // ========== Links inside a document ==========
+      // Followed as written, a link would take the tool's own tab away. What leaves opens a new tab; a
+      // relative one would resolve against the tool's address, where the document's files are not.
+      // From the plugin, the pictures next to the document are served under its token: those open too.
+      const servedPicture = (url) => !!pageToken && url.pathname.startsWith('/' + pageToken + '/') && /\.(png|jpe?g|gif|svg|webp|avif|bmp|ico)$/i.test(url.pathname);
+      function openOutside(url) {
+        if (url.origin === window.location.origin && !servedPicture(url)) showToast('文書の中の相対リンクは、ここでは開けません。', { ms: 4000 });
+        else window.open(url.href, '_blank', 'noopener,noreferrer');
+      }
+      // A link to a heading: headings carry no id here, so the place is found by what they say, the way
+      // GitHub names them, and failing that by their letters and numbers alone.
+      function mdAnchorTarget(a, fragment) {
+        const root = a.closest('.md-split-pane') || richDiffViewer;
+        let want = fragment;
+        try { want = decodeURIComponent(fragment); } catch (e) {} // a bad escape is taken as written
+        const named = Array.from(root.querySelectorAll('[id], [name]')).find((el) => el.id === want || el.getAttribute('name') === want);
+        if (named) return named;
+        const headings = Array.from(root.querySelectorAll('h1, h2, h3, h4, h5, h6'));
+        const slugOf = (t) => t.toLowerCase().replace(/[^\p{L}\p{M}\p{N}_\- ]/gu, '').replace(/ /g, '-');
+        const loose = (t) => t.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '');
+        // In one column a heading holds both texts: read as it is now, then as it was (the other way
+        // round for a link that was taken out).
+        let without = [MD_TOC_DEL_SEL, MD_TOC_INS_SEL];
+        if (root !== richDiffViewer) without = ['[data-align-spacer]']; // a pane says one text only
+        else if (a.closest(MD_TOC_DEL_SEL)) without.reverse();
+        for (const selector of without) {
+          const said = headings.map((el) => [el, el.parentElement.closest(selector) ? '' : mdTocStripText(el, selector)]).filter((h) => h[1]);
+          const seen = new Map();
+          const bySlug = said.find(([, text]) => {
+            const slug = slugOf(text), n = seen.get(slug) || 0;
+            seen.set(slug, n + 1);
+            return (n ? slug + '-' + n : slug) === want;
+          });
+          const found = bySlug || (loose(want) && said.find(([, text]) => loose(text) === loose(want)));
+          if (found) return found[0];
+        }
+        return null;
+      }
+      const onMdLink = (e) => {
+        if (e.defaultPrevented || e.button > 1) return;
+        const a = e.target.closest('a, area');
+        if (!a || !richDiffViewer.contains(a) || a.hasAttribute('download')) return;
+        let raw = a.getAttribute('href');
+        if (raw === null) raw = a.getAttributeNS('http://www.w3.org/1999/xlink', 'href');
+        if (raw === null) return;
+        raw = raw.trim();
+        if (raw.startsWith('#')) {
+          e.preventDefault(); // the address stays: it can hold a shared link
+          if (e.button !== 0) return;
+          if (raw === '#' || raw === '#top') { richDiffViewer.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+          const target = mdAnchorTarget(a, raw.slice(1));
+          if (target) mdScrollTo(target, true);
+          else showToast('リンク先の見出しが見つかりません。', { ms: 4000 });
+          return;
+        }
+        let url;
+        try { url = new URL(raw, document.baseURI); } catch (err) { return; }
+        if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
+        e.preventDefault();
+        openOutside(url);
+      };
+      richDiffViewer.addEventListener('click', onMdLink);
+      richDiffViewer.addEventListener('auxclick', (e) => { if (e.button === 1) onMdLink(e); });
+      window.addEventListener('message', (e) => { // from a pane: see ANCHOR_SCRIPT
+        const href = e.data && e.data.__htmlLink;
+        if (typeof href !== 'string' || !fromPane(e)) return;
+        let url;
+        try { url = new URL(href); } catch (err) { return; }
+        if (url.protocol === 'http:' || url.protocol === 'https:') openOutside(url);
+      });
 
       // ========== Markdown View diff jump ==========
       // Never make a content-less mark a jump target -- an empty line added to a block of
@@ -12696,6 +13060,54 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         }
       }
 
+      // ---- Keys go to the view ----
+      // Left on the button, Space would press it again and close the view; left in the parked editor, the
+      // keys go nowhere. Anywhere else somebody put the focus there, and it stays.
+      function focusView() {
+        const at = document.activeElement;
+        if (at && at !== document.body && !(at === previewBtn && !at.matches(':focus-visible')) && !diffEditorContainer.contains(at)) return;
+        const target = richViewMode !== 'html' ? richDiffViewer : htmlSplitContainer.classList.contains('visible') ? htmlDiffFrameRight : htmlDiffFrame;
+        target.focus({ preventScroll: true });
+      }
+
+      // ---- Text that is not Markdown ----
+      // Run through marked it loses its line breaks, and a `#` becomes a heading: it is shown as one
+      // listing instead. Decided once per opening, for both sides together.
+      let mdListing = false;
+      function isListing(bText, aText) {
+        const lang = document.getElementById('langSelect').value;
+        if (lang !== 'markdown' && lang !== 'html') return true;
+        // JSON is pasted without anybody touching the select.
+        const filled = [bText, aText].map((t) => t.replace(/^\uFEFF/, '').trim()).filter(Boolean);
+        const parses = (t) => { try { const v = JSON.parse(t); return v !== null && typeof v === 'object'; } catch (e) { return false; } };
+        return filled.every((t) => /^[{[]/.test(t)) && filled.some(parses);
+      }
+      // The settings at the top of a Markdown text (front matter). As Markdown they are a rule and one
+      // huge heading of all their lines. The opening line stands above their first line like a fence.
+      function frontMatter(text) {
+        const lines = text.split('\n'), bare = (line) => line.replace(/^\uFEFF/, '').replace(/[ \t\r]+$/, '');
+        const mark = bare(lines[0]);
+        if (mark !== '---' && mark !== '+++') return null;
+        // A rule with text under it is left alone: the first line, or the first below comments (which a
+        // heading looks like), has to be a setting.
+        const setting = mark === '---' ? /^[^\s#][^:]*:(\s|$)/ : /^(\[\[?[^\]]+\]\]?\s*$|[^\s=\[][^=]*=)/;
+        const first = lines.findIndex((line, i) => i > 0 && !line.startsWith('#'));
+        if (first < 0 || !setting.test(bare(lines[first]))) return null;
+        const end = lines.findIndex((line, i) => i > first && line.replace(/[ \t\r]+$/, '') === mark);
+        if (end < 0) return null;
+        const raw = lines.slice(0, end + 1).join('\n') + (end + 1 < lines.length ? '\n' : '');
+        return { type: 'code', front: true, raw, text: lines.slice(1, end).join('\n').replace(/\r$/gm, '') };
+      }
+      function mdTokens(text) {
+        // 'indented': no fence stands above the first line, which mdPlaces counts on.
+        if (mdListing) return text ? [{ type: 'code', codeBlockStyle: 'indented', raw: text, text: text.replace(/\r\n?/g, '\n') }] : [];
+        const front = frontMatter(text);
+        if (!front) return marked.lexer(text);
+        const tokens = marked.lexer(text.slice(front.raw.length));
+        tokens.unshift(front); // the same list, which keeps the links it has collected
+        return tokens;
+      }
+
       // ---- Open the Markdown View ----
       // marked.parse -> markdownPanes -> DOMPurify.sanitize, in this order: what goes on the page is
       // sanitized last. (Until then the documents are only parsed, never attached.)
@@ -12714,9 +13126,15 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
             return;
           }
           // Compared once, here. Switching between single column and split only redraws.
-          const panes = markdownPanes(marked.parse(bText), marked.parse(aText));
+          mdListing = isListing(bText, aText);
+          richDiffViewer.classList.toggle('listing', mdListing);
+          const render = (text) => {
+            const tokens = mdTokens(text), html = marked.parser(tokens);
+            return tokens[0] && tokens[0].front ? html.replace('<pre>', '<pre data-front-matter>') : html;
+          };
+          const panes = markdownPanes(render(bText), render(aText));
           // No style sheet (it would restyle the tool), no form, nothing to type in or to lift over the tool.
-          const clean = (html) => DOMPurify.sanitize(html, { FORBID_TAGS: ['style', 'form'], FORBID_ATTR: ['contenteditable', 'popover', 'popovertarget', 'popovertargetaction'] });
+          const clean = (html) => DOMPurify.sanitize(html, { FORBID_TAGS: ['style', 'form'], FORBID_ATTR: ['contenteditable', 'popover', 'popovertarget', 'popovertargetaction', 'command', 'commandfor'] });
           mdDiffedHtml = clean(panes.single);
           mdSides = { left: clean(panes.left), right: clean(panes.right) };
           renderMarkdownView();
@@ -12742,6 +13160,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
           richViewMode = 'markdown';
           updateJumpControlsVisibility();
           saveAutoSave();
+          focusView();
         } catch (error) {
           console.error("Markdown View Render Error:", error);
           restoreMonacoView();
@@ -12791,6 +13210,12 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
           const seq = ++htmlRenderSeq;
           const docs = await renderHtmlDiffDocument(bText, aText);
           if (seq !== htmlRenderSeq) return;
+          // Typed into, pasted or swapped while it was being made: made anew from what is there now.
+          if (beforeModel.getValue() !== bText || afterModel.getValue() !== aText) {
+            if (previewModeFor(beforeModel.getValue(), afterModel.getValue()) === 'html') return openHtmlView();
+            openMarkdownView();
+            return richViewMode === 'markdown';
+          }
           // Keep the three variants (single-column/before/after) exactly once here. Every
           // single-column <-> split switch only has renderHtmlView reuse this -- execution
           // never comes back here.
@@ -12820,6 +13245,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
           richViewMode = 'html';
           updateJumpControlsVisibility();
           saveAutoSave();
+          focusView();
           return true;
         } catch (error) {
           console.error("HTML View Render Error:", error);
@@ -12848,15 +13274,22 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
 
       window.previewModeFor = previewModeFor; // exposed so the checks can probe the rule directly
 
+      let openedFrom = null; // the editor somebody was typing in when the view was opened
       function togglePreview() {
-        if (isRichDiffView) { restoreMonacoView(); return; }
+        if (isRichDiffView) {
+          restoreMonacoView();
+          if (openedFrom) openedFrom.focus();
+          openedFrom = null;
+          return;
+        }
+        openedFrom = [diffOrig, diffMod].find((editor) => editor.hasTextFocus()) || null;
         if (previewModeFor(beforeModel.getValue(), afterModel.getValue()) === 'html') openHtmlView();
         else openMarkdownView();
       }
       richView.openMarkdown = openMarkdownView;
       richView.openHtml = openHtmlView;
       // Closing from outside also drops an HTML View that is still being made.
-      richView.close = () => { htmlRenderSeq++; restoreMonacoView(); };
+      richView.close = () => { htmlRenderSeq++; openedFrom = null; restoreMonacoView(); };
       richView.cancel = () => { htmlRenderSeq++; };
       previewBtn.addEventListener('click', togglePreview);
 
@@ -12868,15 +13301,17 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
           togglePreview();
         }
       }, true);
+      const fromPane = (e) => [htmlDiffFrame, htmlDiffFrameLeft, htmlDiffFrameRight].some((f) => f.contentWindow === e.source);
       // The HTML View's panes are sandboxed iframes: keys pressed inside them never reach this
       // window, so ANCHOR_SCRIPT reports the shortcut by postMessage. Accept it only from our
       // own panes.
       window.addEventListener('message', (e) => {
         const d = e.data;
-        if (!d || d.__htmlKey !== 'togglePreview') return;
-        if (e.source !== htmlDiffFrame.contentWindow && e.source !== htmlDiffFrameLeft.contentWindow
-            && e.source !== htmlDiffFrameRight.contentWindow) return;
-        togglePreview();
+        if (!d || !fromPane(e)) return;
+        if (d.__htmlKey === 'togglePreview') togglePreview();
+        else if ((d.__htmlKey === 'pageDown' || d.__htmlKey === 'pageUp') && htmlSplitContainer.classList.contains('visible')) {
+          htmlSplitContainer.scrollBy({ top: (d.__htmlKey === 'pageUp' ? -0.875 : 0.875) * htmlSplitContainer.clientHeight, behavior: 'smooth' });
+        }
       });
 
       // Tooltip showing the shortcut, as key caps (no wording). Shown after a short delay and
@@ -13030,6 +13465,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         // state as well (the diff is not retaken).
         if (richViewMode === 'markdown') renderMarkdownView();
         else if (richViewMode === 'html') renderHtmlView();
+        if (richViewMode) focusView(); // the frame that had it may be gone
       }
 
       // The panel sets where a view will start. The view on screen is left exactly where it
@@ -13091,18 +13527,78 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       };
       document.getElementById('nextDiffBtn').addEventListener('click', () => jump('next')); document.getElementById('prevDiffBtn').addEventListener('click', () => jump('prev'));
 
-      function setupEditorDrop(editorInstance, model) {
-        const container = editorInstance.getContainerDomNode();
-        container.addEventListener('dragover', (e) => { e.preventDefault(); container.classList.add('drag-over'); });
-        container.addEventListener('dragleave', () => container.classList.remove('drag-over'));
-        container.addEventListener('drop', (e) => {
-          e.preventDefault(); container.classList.remove('drag-over');
-          if (e.dataTransfer.files.length > 0) {
-            const r = new FileReader(); r.onload = (ev) => { model.setValue(ev.target.result); updatePlaceholders(); }; r.readAsText(e.dataTransfer.files[0]);
-          }
-        });
+      // ---- Dropped files ----
+      // One place for the whole window: the code view, either preview and the toolbar take files the
+      // same way, and nowhere does the browser open one in the tab.
+      const dropZones = document.getElementById('dropZones');
+      let ownDrag = false; // began in this page: a picture dragged along carries 'Files' too
+      let leaveTimer = null;
+      const filesDragged = (e) => !ownDrag && !!e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files');
+      const sideAt = (x) => (x < window.innerWidth / 2 ? 'before' : 'after');
+      const showDropZones = () => { clearTimeout(leaveTimer); dropZones.classList.add('show'); };
+      const hideDropZones = () => { clearTimeout(leaveTimer); dropZones.classList.remove('show'); Array.from(dropZones.children).forEach((z) => z.classList.remove('over')); };
+      window.addEventListener('dragstart', () => { ownDrag = true; }, true);
+      window.addEventListener('dragend', () => { ownDrag = false; }, true);
+      ['dragenter', 'dragover'].forEach((type) => window.addEventListener(type, (e) => {
+        if (!filesDragged(e)) return;
+        e.preventDefault(); e.stopPropagation();
+        e.dataTransfer.dropEffect = 'copy';
+        showDropZones();
+        if (type === 'dragover') Array.from(dropZones.children).forEach((z) => z.classList.toggle('over', z.dataset.side === sideAt(e.clientX)));
+      }, true));
+      window.addEventListener('dragleave', (e) => {
+        if (e.relatedTarget) return; // still in the window
+        clearTimeout(leaveTimer);
+        leaveTimer = setTimeout(hideDropZones, 120); // Safari never says where to: the next dragover takes this back
+      }, true);
+      window.addEventListener('drop', (e) => {
+        if (!filesDragged(e)) return;
+        e.preventDefault(); e.stopPropagation();
+        hideDropZones();
+        loadDropped(Array.from(e.dataTransfer.files), sideAt(e.clientX));
+      }, true);
+      window.addEventListener('message', (e) => {
+        if (e.data && e.data.__htmlDrag === true && fromPane(e)) showDropZones();
+      });
+
+      async function loadDropped(files, side) {
+        if (!files.length) return;
+        if (files.length > 2) { showToast('一度に読み込めるのは 2 つまでです。'); return; }
+        const read = await Promise.all(files.map(async (file) => {
+          let decoded = null;
+          try { decoded = decodeBytes(new Uint8Array(await file.arrayBuffer())); } catch (e) {} // a folder cannot be read
+          return { file, decoded };
+        }));
+        const refused = read.find((r) => !r.decoded);
+        if (refused) { showToast(refused.file.name + ' は文字のファイルではないので読み込みませんでした。', { ms: 8000 }); return; }
+        // Of two, the older one is what there was before (the sort keeps the order given when the times are equal).
+        if (read.length === 2) read.sort((x, y) => x.file.lastModified - y.file.lastModified);
+        const sides = read.length === 2 ? ['before', 'after'] : [side];
+        const was = takeState();
+        closeView();
+        const models = { before: beforeModel, after: afterModel };
+        read.forEach((r, i) => models[sides[i]].setValue(r.decoded.text)); // an edit like typing, not the tool's own filling
+        const lang = langOfName(read[read.length - 1].file.name);
+        if (lang) {
+          document.getElementById('langSelect').value = lang;
+          monaco.editor.setModelLanguage(beforeModel, lang);
+          monaco.editor.setModelLanguage(afterModel, lang);
+        }
+        updatePlaceholders();
+        saveAutoSave();
+        if (was.view) togglePreview();
+
+        const names = read.map((r) => r.file.name);
+        const notes = new Set();
+        read.forEach((r) => { if (!/^(UTF-8|ASCII)/.test(r.decoded.encoding)) notes.add('文字コードは ' + r.decoded.encoding + ' として読みました。'); });
+        if (read.some((r) => r.decoded.lossy)) notes.add('読めない文字があります。');
+        const said = read.length === 2
+          ? 'BEFORE に ' + names[0] + '、AFTER に ' + names[1] + ' を読み込みました（更新が古い方を BEFORE にしています）'
+          : names[0] + ' を ' + side.toUpperCase() + ' に読み込みました';
+        const replaced = sides.some((s) => (s === 'before' ? was.b : was.a));
+        showToast(said + (notes.size ? '。' + Array.from(notes).join('') : ''),
+          replaced ? { ms: 8000, action: '元に戻す', onAction: () => putState(was) } : { ms: notes.size ? 8000 : 2500 });
       }
-      setTimeout(() => { setupEditorDrop(diffOrig, beforeModel); setupEditorDrop(diffMod, afterModel); }, 100);
       // Seat the text view at whatever the settings say before anything is restored: the
       // Rich Views seat themselves when they open, but nothing opens the text view, so its
       // stored answer would never have been applied.
@@ -13223,7 +13719,10 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
           // Cut data can come out as a cut text without an error: then it is the JSON that fails.
           let d = null;
           try { d = !error && result ? JSON.parse(result) : null; } catch (e) {}
-          if (!d || (typeof d.b !== 'string' && typeof d.a !== 'string')) { unreadable(); return; }
+          const notText = (t) => t !== undefined && typeof t !== 'string';
+          if (!d || (typeof d.b !== 'string' && typeof d.a !== 'string') || notText(d.b) || notText(d.a)) { unreadable(); return; }
+          // A language the select does not have would leave it blank: as if none was said.
+          if (!Array.from(document.getElementById('langSelect').options).some((o) => o.value === d.l)) delete d.l;
           const b = d.b || '', a = d.a || '';
           let was = null;
           if (arrived) {
@@ -13239,11 +13738,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
           if (d.m) {
             // For old payloads without vm, treat it as 'html' if the restored language is html, otherwise 'markdown'.
             const mode = d.vm || (d.l === 'html' ? 'html' : 'markdown');
-            setTimeout(() => {
-              if (isRichDiffView) return;
-              // Honour the saved mode as-is; do not re-detect from the text here.
-              if (mode === 'html') richView.openHtml(); else richView.openMarkdown();
-            }, 150);
+            openViewSoon(mode); // the saved mode as-is, not detected from the text again
           }
         });
       } catch (e) {
@@ -13277,7 +13772,8 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
 
       quietly(() => { beforeModel.setValue(file.before || ''); afterModel.setValue(file.after || ''); });
 
-      const lang = file.lang || (file.view === 'html' ? 'html' : file.view === 'markdown' ? 'markdown' : 'plaintext');
+      // One asked for as Markdown (--view markdown) is read as that, whatever its name says.
+      const lang = file.view === 'markdown' ? 'markdown' : file.lang || (file.view === 'html' ? 'html' : 'plaintext');
       // Monaco can handle more languages than the options listed in langSelect. When a
       // language that is not listed comes in, the select's value becomes empty and the
       // toolbar's language field goes blank, so add the option on the spot before
@@ -13294,10 +13790,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
 
       if (file.view === 'html' || file.view === 'markdown') {
         // Same as the existing hash restoration, check isRichDiffView to avoid clicking twice.
-        setTimeout(() => {
-          if (isRichDiffView) return;
-          if (file.view === 'html') richView.openHtml(); else richView.openMarkdown();
-        }, 150);
+        openViewSoon(file.view);
       }
       // When view is 'text', open neither view and leave Monaco's raw text display as-is.
     }
