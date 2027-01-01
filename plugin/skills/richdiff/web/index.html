@@ -295,6 +295,7 @@
        "i." and "ii.". This viewer's job is to show what the author wrote, so keep the
        author's numbering at every depth. Selector carries both of the viewer's own classes so
        it outranks github-markdown-css's `.markdown-body ul ol` without needing !important. */
+    .rich-diff-viewer [data-md-open] { height: auto !important; max-height: none !important; }
     .rich-diff-viewer.markdown-body ol ol,
     .rich-diff-viewer.markdown-body ul ol,
     .rich-diff-viewer.markdown-body ol ol ol,
@@ -445,8 +446,8 @@
        postMessage. See the comment on the ANCHOR_SCRIPT side for details). */
     .html-split-container { display: none; width: 100%; height: 100%; overflow-y: auto; }
     .html-split-container.visible { display: flex; align-items: flex-start; }
-    .html-split-frame { flex: 1 1 50%; min-width: 0; height: 100%; border: none; background-color: #ffffff; }
-    .html-split-divider { flex: 0 0 1px; background-color: var(--border-color); }
+    .html-split-frame { flex: 1 1 50%; min-width: 0; height: 100%; min-height: 100%; border: none; background-color: #ffffff; }
+    .html-split-divider { flex: 0 0 1px; min-height: 100%; background-color: var(--border-color); }
     /* The bars that say where the changes are: what was removed along the left column, what was
        added along the right one. They stand in the gutter, so they never cover the page. */
     .change-bars { position: absolute; inset: 0; pointer-events: none; }
@@ -1285,7 +1286,7 @@
     // Atoms with a body of their own. Nothing inside them can be marked (a formula or a
     // <video> has no place for an <ins>), so they are compared and marked as one thing.
     const OPAQUE_TAGS = new Set(['picture', 'video', 'audio', 'map', 'math', 'canvas', 'iframe']);
-    const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'TEMPLATE', 'LINK', 'META']);
+    const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'TEMPLATE', 'LINK', 'META', 'NOSCRIPT']); // (the panes run scripts)
     const SVG_NS = 'http://www.w3.org/2000/svg';
     const SVG_TEXT = new Set(['text', 'tspan', 'textPath', 'title', 'desc']);
     const ATOM_CHAR = '\uFFFC';
@@ -1337,7 +1338,7 @@
     // A flex or grid container is included even without blocks: its bare text is one item,
     // and a mark placed directly in it would split that item in two.
     const RUNLESS_TAGS = new Set(['TABLE', 'THEAD', 'TBODY', 'TFOOT', 'TR', 'COLGROUP', 'SELECT', 'OPTGROUP',
-      'DATALIST', 'TEXTAREA', 'TITLE', 'SCRIPT', 'STYLE', 'TEMPLATE']);
+      'DATALIST', 'TEXTAREA', 'TITLE', 'SCRIPT', 'STYLE', 'TEMPLATE', 'NOSCRIPT']);
     function wrapRuns(root){
       const all = [root].concat(Array.from(root.querySelectorAll('*')));
       for (const el of all){
@@ -1565,7 +1566,9 @@
     function runTokens(R, pre){
       const out = [];
       // Code is there to be copied: a sign without a width counts in it.
-      const CODE = 'code, kbd, samp, tt, pre', inCode = (at) => pre || !!R.root.closest(CODE) || R.wraps.some((w) => w.matches(CODE) && R.span.get(w)[0] <= at && at < R.span.get(w)[1]);
+      // (What shapeTool reads is no one element: there the text nodes are asked.)
+      const CODE = 'code, kbd, samp, tt, pre', inCode = (at) => pre || (R.root ? !!R.root.closest(CODE) || R.wraps.some((w) => w.matches(CODE) && R.span.get(w)[0] <= at && at < R.span.get(w)[1])
+        : R.bits.some(([n, from, to]) => from <= at && at < to && !!n.parentElement.closest(CODE)));
       let at = 0, held = 0; // held: signs without a width before the first word
       const put = (t) => { t.s -= held; held = 0; out.push(t); };
       for (const t of tokenize(R.text)){
@@ -1588,6 +1591,8 @@
         at += t.length;
       }
       if (held) put({ k: ' ', s: at, e: at, space: true, atom: null, soft: false, typed: false });
+      // White space at either end is not to be seen, and no match for a space between two words.
+      if (!pre && out.length > 1) [[out[0], '\t'], [out[out.length - 1], '\f']].forEach(([t, k]) => { if (t.space) t.k = k; });
       return out;
     }
 
@@ -5028,7 +5033,7 @@
         list.forEach((el) => { const from = R.text.length; cut(); walk(el); cut(); R.units.push([el, from, R.text.length]); });
         return R;
       };
-      const tells = (T, s, e) => { for (let i = s; i < e; i++) if (T[i].atom ? T[i].atom.localName !== 'br' : /[\p{L}\p{N}]/u.test(T[i].k)) return true; return false; };
+      const tells = (T, s, e) => { for (let i = s; i < e; i++) if (T[i].atom ? T[i].atom.localName !== 'br' : /[\p{L}\p{N}\u200b\u2060\ufeff]/u.test(T[i].k)) return true; return false; };
       // A mark around the words from character x to y, piece by piece; read from the end, so that the places still to come hold.
       const mark = (R, x, y, kind) => {
         for (let k = R.bits.length - 1; k >= 0; k--){
@@ -5114,7 +5119,10 @@
       const bare = (list) => list.map((n) => n.data).join('').replace(UNSEEN, ''), markOf = (n) => n.parentElement.closest('ins[data-diff], del[data-diff], [data-diff-block]');
       const alone = [], walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
       let run = []; // what went and what came in its place
-      const side = (list, kind) => list.filter((x) => x.kind === kind).map((x) => x.n), same = (list) => { const says = bare(side(list, 'ins')); return !!says && bare(side(list, 'del')) === says; };
+      const side = (list, kind) => list.filter((x) => x.kind === kind).map((x) => x.n), same = (list) => {
+        const [went, came] = ['del', 'ins'].map((kind) => side(list, kind)), raw = (nodes) => nodes.map((n) => n.data).join('');
+        return !!bare(came) && bare(went) === bare(came) && raw(went) !== raw(came);
+      };
       const close = () => {
         const parts = same(run) ? [run] : run.reduce((all, x, i) => { if (!i || (x.kind === 'del' && run[i - 1].kind === 'ins')) all.push([]); all[all.length - 1].push(x); return all; }, []);
         parts.forEach((part) => { const all = same(part); part.forEach(({ n }) => { if (n.data.search(UNSEEN) >= 0 && (all || !bare([n]).trim())) alone.push(n); }); });
@@ -5492,7 +5500,7 @@
       // ---- One round of reading, then one of writing ----
       let styles = new Map(), grounds = new Map(), paints = new Map();
       let added = [], forced = [], sheet = null, page = [255, 255, 255], ink = null;
-      let holds, shows, open, solid, bands, placed, floats, later, resting, seats = new Map(), shadows = new Set(), shared = null;
+      let holds, shows, open, solid, bands, placed, high, floats, later, resting, every, rects = new Map(), seats = new Map(), shadows = new Set(), shared = null;
       const look = (e) => { let s = styles.get(e); if (!s) styles.set(e, s = getComputedStyle(e)); return s; };
       const set = (e, name, value, part) => {
         let p = paints.get(e);
@@ -5530,19 +5538,187 @@
         if (!e || e.nodeType !== 1) return lum(read(look(root).color)) > .6 ? [18, 18, 18] : [255, 255, 255];
         let g = grounds.get(e);
         if (g) return g;
-        const cs = look(e), own = read(cs.backgroundColor);
-        g = groundOf(up(e));
-        if (!cutOut(cs)) {
-          if (own[3]) g = over(own, g);
-          if (cs.backgroundImage !== 'none') {
-            const stops = (cs.backgroundImage.match(COLOUR) || []).map(read);
-            if (stops.length) { const flat = stops.map((c) => over(c, g)); g = [0, 1, 2].map((i) => flat.reduce((n, c) => n + c[i], 0) / flat.length); }
-            // A photo cannot be read from here; the words on it were chosen to stand out against it.
-            else if (/url\(/.test(cs.backgroundImage) && own[3] < .5 && lum(read(cs.color)) > .7) g = [70, 70, 70];
-          }
-        }
+        const cs = look(e);
+        const on = (c, b) => { b.o = coatOf(b, c); b.clear = b.o === c; return b.o; };
+        g = (upon.get(e) || []).reduce(on, groundOf(up(e)));
+        g = coat(cs, g, lum(read(cs.color)) > .7);
+        g = (lined.get(e) || []).reduce(on, g);
         grounds.set(e, g);
         return g;
+      };
+      const coat = (cs, g, light) => {
+        if (cutOut(cs)) return g;
+        const own = read(cs.backgroundColor);
+        if (own[3]) g = over(own, g);
+        if (cs.backgroundImage !== 'none') {
+          const stops = (cs.backgroundImage.match(COLOUR) || []).map(read), under = g;
+          if (stops.length) { const flat = stops.map((c) => over(c, under)); g = [0, 1, 2].map((i) => flat.reduce((n, c) => n + c[i], 0) / flat.length); }
+          // A photo cannot be read from here; the words on it were chosen to stand out against it.
+          else if (/url\(/.test(cs.backgroundImage) && own[3] < .5 && light) g = [70, 70, 70];
+        }
+        return g;
+      };
+
+      // ---- What stands behind the words without being around them ----
+      // A photo or a coloured box laid under the content of its section, the ground a style sheet draws with
+      // ::before, a picture that stays behind the whole page: the ground of what lies on it all the same.
+      // backs: those things. lined: the boxes all of whose content stands on them. upon: one thing that does.
+      // (o: the ground such a thing makes. clear: it makes none, and what is under it shows.)
+      let backs = new Map(), lined = new Map(), upon = new Map();
+      const isPicture = (e) => PICTURE.test(e.localName) || (e.localName === 'svg' && !e.ownerSVGElement);
+      // (Where light words stand out as it is, a picture nobody can read, dots on a dark page, may be clear as glass.)
+      const coatOf = (b, g) => (b.picture && read(b.cs.backgroundColor)[3] < .5 ? (b.light && lum(g) > .35 ? [70, 70, 70] : g) : coat(b.cs, g, b.light));
+      // The elements before or after whose content a style sheet puts something at a place of its own. (Asking
+      // each of thousands what it has there takes long. null: there is a sheet that cannot be read.)
+      const putBeside = () => {
+        const all = [];
+        const take = (rules, home) => Array.from(rules).forEach((r) => {
+          let to = home;
+          if (r.selectorText) {
+            to = !home ? r.selectorText : /&/.test(r.selectorText) ? r.selectorText.replace(/&/g, ':is(' + home + ')') : ':is(' + home + ') :is(' + r.selectorText + ')';
+            if (/:(before|after)/i.test(to) && /absolute|fixed|var/.test(r.style.position)) all.push(to.replace(/(^|[\s,(>+~])::?(before|after)/gi, '$1*').replace(/::?(before|after)/gi, ''));
+          }
+          if (r.styleSheet) take(r.styleSheet.cssRules, null);
+          if (r.cssRules) take(r.cssRules, to);
+        });
+        try {
+          Array.from(document.styleSheets).concat(Array.from(document.adoptedStyleSheets || [])).forEach((s) => { if (!s.ownerNode || !s.ownerNode.hasAttribute('data-diff-tool')) take(s.cssRules, null); });
+          return new Set(all.length ? document.querySelectorAll(all.join(',')) : []);
+        } catch (err) { return null; }
+      };
+      const behind = () => {
+        backs = new Map(); lined = new Map(); upon = new Map();
+        const list = (m, e, b) => { if (m.has(e)) m.get(e).push(b); else m.set(e, [b]); };
+        const seen = (cs) => cs.display !== 'none' && cs.visibility !== 'hidden' && Number(cs.opacity) > .3;
+        const coated = (cs) => !cutOut(cs) && (read(cs.backgroundColor)[3] > .15 || cs.backgroundImage !== 'none');
+        const share = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)) / Math.max(1, b.width * b.height);
+        const whole = (w, h) => w > innerWidth * .9 && h > innerHeight * .9;
+        // Some of the words of e that can be seen and are not in the thing itself: its first ones, or, of a whole page, some from all over it.
+        const wordsIn = (e, b, all) => {
+          const fits = (p) => {
+            if (SKIP.test(p.localName) || p.namespaceURI === SVG || (b.e !== e && b.e.contains(p)) || !seen(look(p))) return false;
+            const r = where(p);
+            return r.width >= 8 && r.height >= 8 && r.right > 0 && r.bottom > 0;
+          };
+          const found = [];
+          if (all) {
+            const list = texts(e), step = Math.max(1, list.length / 24);
+            for (let i = 0; i < list.length; i += step) { const p = list[Math.floor(i)].parentElement; if (fits(p)) found.push(p); }
+            return found;
+          }
+          const walker = document.createTreeWalker(e, 4);
+          for (let n = 0; n < 200 && found.length < 12 && walker.nextNode(); n++) if (/\S/.test(walker.currentNode.data) && fits(walker.currentNode.parentElement)) found.push(walker.currentNode.parentElement);
+          return found;
+        };
+        // Are they light? The largest say so, those on a label or a button of their own only when there are no others.
+        const lightOn = (list, e, b) => {
+          let best = null, size = -1e4;
+          list.forEach((p) => {
+            let own = false;
+            for (let x = p; x && x !== e && !own; x = up(x)) own = !x.contains(b.e) && read(look(x).backgroundColor)[3] > .5;
+            const high = parseFloat(look(p).fontSize) - (own ? 1000 : 0);
+            if (high > size) { best = p; size = high; }
+          });
+          return !!best && lum(read(look(best).color)) > .7;
+        };
+        // Do they lie on it? What was put somewhere lies on what was not, and then it goes by height and by order.
+        const lies = (p, b, home) => {
+          if (b.z < 0) return true;
+          for (let n = p; n && n !== home; n = up(n)) {
+            const cs = look(n), z = Number(cs.zIndex) || 0, after = b.part ? b.part === '::before' : !!(b.e.compareDocumentPosition(n) & 4);
+            if (cs.position !== 'static' || cs.zIndex !== 'auto') { if (z > b.z || (z === b.z && after)) return true; } else if (b.flow && after) return true;
+          }
+          return false;
+        };
+        // (Most of them: over a veil lies the head of the page, and the page itself is under it.)
+        const most = (found, b, home) => found.filter((p) => lies(p, b, home)).length > found.length / 2;
+        // What is in e, or the pictures in it, where r is: of hundreds, those in that stretch of the page.
+        const racks = [new Map(), new Map()];
+        const near = (e, r, pictures) => {
+          const rack = racks[pictures ? 1 : 0];
+          let has = rack.get(e);
+          if (!has) {
+            has = { all: pictures ? Array.from(e.querySelectorAll('img,video,canvas,svg')).filter(isPicture) : Array.from(e.children) };
+            if (has.all.length > 40) { has.by = shelf(); has.all.forEach((c) => has.by.put(where(c), c)); }
+            rack.set(e, has);
+          }
+          if (!has.by) return has.all;
+          const met = new Set();
+          has.by.find(r, (c) => { met.add(c); return false; });
+          return Array.from(met);
+        };
+        const lay = (b, r, home, all) => {
+          if (all || share(r, where(home)) > .9) {
+            const words = wordsIn(home, b, all);
+            if (!words.length || !most(words, b, home)) return;
+            b.light = lightOn(words, home, b);
+            list(lined, home, b);
+            if (!b.part) backs.set(b.e, b);
+            return;
+          }
+          if (r.height < 80) return; // (a bar of a chart says something itself)
+          const into = (e, deep) => near(e, r).forEach((c) => {
+            if (c === b.e || c.contains(b.e) || SKIP.test(c.localName) || c.namespaceURI === SVG) return;
+            const part = share(r, where(c)), words = part > .05 ? wordsIn(c, b) : [];
+            if (!words.length) return;
+            if (part <= .9) { if (deep) into(c, deep - 1); return; }
+            if (!most(words, b, home)) return;
+            b.light = lightOn(words, c, b);
+            list(upon, c, b);
+            backs.set(b.e, b);
+          });
+          into(home, 5);
+        };
+        const body = document.body, within = new Set(), beside = putBeside(), spoken = new Map();
+        const says = (e) => { if (!spoken.has(e)) spoken.set(e, !!e.textContent.trim()); return spoken.get(e); };
+        [body].concat(Array.from(body.querySelectorAll('*'))).forEach((e) => {
+          if (within.has(e.parentElement)) { within.add(e); return; }
+          if ((e.namespaceURI === SVG && e.localName !== 'svg') || SKIP.test(e.localName) || ours(e)) return;
+          const cs = look(e), pos = cs.position;
+          if ((!beside || beside.has(e)) && (e === body || pos !== 'static' || cs.transform !== 'none')) ['::before', '::after'].forEach((part) => {
+            const ps = getComputedStyle(e, part);
+            if (!/^["']{2}/.test(ps.content) || !/absolute|fixed/.test(ps.position) || !seen(ps) || !coated(ps)) return;
+            const w = parseFloat(ps.width), h = parseFloat(ps.height), r = where(e), all = whole(w, h);
+            if (all ? e === body || ps.position === 'absolute' : w > r.width * .9 && h > r.height * .9) lay({ e: e, part: part, cs: ps, z: Number(ps.zIndex) || 0 }, r, e, true);
+          });
+          const grid = pos === 'static' && isPicture(e) && e.parentElement && /grid/.test(look(e.parentElement).display);
+          if (e === body || !(grid || /absolute|fixed/.test(pos))) return;
+          const r = where(e);
+          if (r.width < 60 || r.height < 24 || !seen(cs)) return;
+          if (e.textContent.trim() && !isPicture(e)) { // words put on a picture that is in the flow
+            if (coated(cs) || pos !== 'absolute' || !up(e)) return;
+            const on = near(up(e), r, true).find((x) => !e.contains(x) && !backs.has(x) && !within.has(x) && look(x).position === 'static' && share(where(x), r) > .8);
+            const words = on ? wordsIn(e, { e: on }) : [];
+            if (words.length) { const b = { e: on, cs: look(on), z: 0, picture: true, soft: true, light: lightOn(words, e, { e: on }) }; backs.set(on, b); list(upon, e, b); }
+            return;
+          }
+          const inner = isPicture(e) ? e : Array.from(e.querySelectorAll('img,video,canvas,svg')).find((x) => isPicture(x) && share(where(x), r) > .8);
+          if (!inner && !coated(cs)) return;
+          within.add(e);
+          let home = up(e);
+          while (home && home !== body && !says(home)) home = up(home);
+          const z = Number(cs.zIndex) || 0, full = pos === 'fixed' && whole(r.width, r.height);
+          lay({ e: e, cs: cs, z: z, picture: !!inner, flow: grid }, r, full && z < 0 ? body : home || body, full);
+        });
+      };
+      // The same ground once it has stepped back; and that step. What is as dark, or as light, as the page stays.
+      const marked = (b) => !b.part && (holds.has(b.e) || !!kindOf(b.e) || namesOf(b.e).length > 0);
+      const paleOf = (b, g) => {
+        const o = b.o || coatOf(b, g), far = Math.abs(lum(o) - lum(page)) > .12;
+        if (b.clear) return g;
+        if (marked(b)) return o;
+        if (b.picture) return b.light && far ? mix(grey(o), b.soft ? .2 : .12, g) : grey(o);
+        const own = read(b.cs.backgroundColor);
+        if (b.cs.backgroundImage !== 'none') return mix(grey(o), .12, page);
+        return far ? over(mix(grey(own), .09, page).concat(own[3]), g) : o;
+      };
+      const stepBack = (b, at) => {
+        const o = b.o || coatOf(b, at.o), far = Math.abs(lum(o) - lum(page)) > .12;
+        if (b.part) { face(b.e, b.cs, at, o, b.part); return; }
+        if (!b.picture) { face(b.e, b.cs, at, o); lines(b.e); return; }
+        if (!b.light || b.clear) { rest(b.e, at); return; }
+        if (b.cs.position === 'static') resting.push(b.e);
+        set(b.e, 'filter', (b.cs.filter === 'none' ? '' : b.cs.filter + ' ') + 'grayscale(1)' + (far ? ' opacity(' + (b.soft ? .2 : .12) + ')' : ''));
       };
       const texts = (e) => {
         const walker = document.createTreeWalker(e, 4), out = [];
@@ -5670,6 +5846,41 @@
         return true;
       };
 
+      // ---- Where things are, and where they may get to ----
+      const where = (e) => { let r = rects.get(e); if (!r) rects.set(e, r = e.getBoundingClientRect()); return r; };
+      const meet = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2;
+      // Every place a thing, or a part of it, comes to while the page scrolls: a bar that stays, anywhere in the box it stays in.
+      const reach = (e, part) => {
+        const cs = look(e), r = where(part || e);
+        if (cs.position === 'fixed') return { left: r.left, right: r.right, top: -1e7, bottom: 1e7 };
+        if (cs.position !== 'sticky') return r;
+        const home = where((/^table-/.test(cs.display) && e.closest('table')) || up(e) || root), tall = cs.top !== 'auto' || cs.bottom !== 'auto', broad = cs.left !== 'auto' || cs.right !== 'auto';
+        return {
+          left: broad ? Math.min(home.left, r.left) : r.left, right: broad ? Math.max(home.right, r.right) : r.right,
+          top: tall ? Math.min(home.top, r.top) : r.top, bottom: tall ? Math.max(home.bottom, r.bottom) : r.bottom
+        };
+      };
+      // Things by the stretch of the page they are in. find: is there one that meets r, and is right?
+      const shelf = () => {
+        const rows = new Map(), all = [], long = [];
+        const span = (r) => { const a = Math.floor(r.top / 256), b = Math.floor(r.bottom / 256); return b - a < 64 ? [a, b] : null; };
+        return {
+          put: (r, x) => {
+            const s = span(r), one = [r, x];
+            all.push(one);
+            if (!s) long.push(one);
+            else for (let i = s[0]; i <= s[1]; i++) { const l = rows.get(i); if (l) l.push(one); else rows.set(i, [one]); }
+          },
+          find: (r, right) => {
+            const s = span(r), hit = (l) => l.some((one) => meet(r, one[0]) && right(one[1]));
+            if (!s) return hit(all);
+            if (hit(long)) return true;
+            for (let i = s[0]; i <= s[1]; i++) if (rows.has(i) && hit(rows.get(i))) return true;
+            return false;
+          }
+        };
+      };
+
       // ---- What goes where ----
       // holds: has a change somewhere inside. shows: one that is on the page right now.
       // open: may not be made pale as one piece, because something in it would come loose from
@@ -5681,21 +5892,22 @@
       const openUp = (n, to) => { for (; n && n !== document.body && n !== to; n = up(n)) open.add(n); };
       const survey = () => {
         holds = new Set(); shows = new Set(); open = new Set(); solid = new Set(); bands = new Set();
-        placed = []; floats = []; later = []; resting = [];
+        placed = []; high = []; floats = []; later = new Set(); resting = []; every = new Map(); rects = new Map();
         document.body.querySelectorAll(MARKS + ',[data-diff-dot]').forEach((m) => {
           upward(up(m), holds);
           if (!m.hasAttribute('data-diff-dot') && (m.getClientRects().length || look(m).display === 'contents')) upward(up(m), shows);
         });
-        const wide = document.body.scrollWidth * .5, all = [];
+        const wide = document.body.scrollWidth * .5, all = [], over = [];
         const take = (from) => from.querySelectorAll('*').forEach((e) => { all.push(e); if (e.shadowRoot && holds.has(e)) take(e.shadowRoot); });
         take(document.body);
         for (let i = 0; i < all.length; i++) {
           const e = all[i];
+          every.set(e, i);
           if (e.namespaceURI === SVG || SKIP.test(e.localName) || ours(e)) continue;
           const cs = look(e), pos = cs.position, own = read(cs.backgroundColor), image = cs.backgroundImage !== 'none';
           if (cs.transformStyle === 'preserve-3d' || cs.display === 'contents') open.add(e);
           const away = pos === 'absolute' && (!e.offsetHeight || cs.visibility === 'hidden' || cs.opacity === '0') && !!e.textContent.trim();
-          if (away) later.push(e);
+          if (away) later.add(e);
           if (away || e.localName === 'dialog' || e.hasAttribute('popover') || pos === 'fixed' || ((own[3] > .5 || image) && (pos === 'sticky' || (pos === 'absolute' && Number(cs.zIndex) > 0 && e.textContent.trim())))) {
             solid.add(e);
             openUp(up(e), null);
@@ -5706,12 +5918,55 @@
             openUp(up(e), box);
           }
           if (cs.float !== 'none') floats.push(e);
-          if (pos !== 'static' && !(Number(cs.zIndex) > 0)) placed.push(e);
-          if ((own[3] > .5 || (image && /gradient/.test(cs.backgroundImage))) && Math.abs(lum(groundOf(e)) - lum(page)) > .3 && e.offsetWidth > wide && e.offsetHeight > 30) {
+          // (What the page put behind, at -1, is behind still.)
+          const z = Number(cs.zIndex) || 0, put = pos !== 'static' || (cs.zIndex !== 'auto' && /flex|grid/.test(look(up(e) || root).display)), bent = cs.transform !== 'none';
+          if (put ? z >= 0 : bent || cs.filter !== 'none' || (cs.opacity !== '1' && cs.opacity !== '0')) (put && z > 0 ? high : placed).push(e);
+          const ground = own[3] > .5 || (image && !cutOut(cs));
+          // (What is only the frame of its parts, where it always was, lies on nothing.)
+          const gone = pos === 'absolute' || bent || (pos === 'relative' && (SIDES.some((x) => parseFloat(cs[x])) || parseFloat(cs.marginTop) < 0 || parseFloat(cs.marginLeft) < 0));
+          if (ground ? !solid.has(e) && gone && e.textContent.trim() : /fixed|sticky/.test(pos) || (pos === 'absolute' && e.textContent.trim())) over.push(e);
+          if ((own[3] > .5 || (image && /gradient/.test(cs.backgroundImage)) || (lined.get(e) || []).some((b) => !b.picture && !/url\(/.test(b.cs.backgroundImage))) && Math.abs(lum(groundOf(e)) - lum(page)) > .3 && e.offsetWidth > wide && e.offsetHeight > 30) {
             bands.add(e);
             upward(up(e), bands);
           }
         }
+        hiding(over);
+      };
+      // What hides the words under it has to go on hiding them: made pale as one piece, it would let them
+      // show through. Its ground may be that of a box in it: a dialog in its veil, the cells of a head that stays.
+      const hiding = (over) => {
+        let prose = null;
+        const line = document.createRange();
+        const words = () => {
+          if (prose) return prose;
+          prose = shelf();
+          const by = new Map();
+          texts(document.body).forEach((t) => { const p = t.parentElement, l = by.get(p); if (l) l.push(t); else by.set(p, [t]); });
+          by.forEach((l, p) => prose.put(where(p), [p, l]));
+          return prose;
+        };
+        const height = (e) => (look(e).position === 'static' ? 0 : Number(look(e).zIndex) || 0);
+        const above = (p, c) => {
+          for (let n = p; n && !n.contains(c); n = up(n)) {
+            const d = height(n) - height(c);
+            if (d > 0 || (!d && look(n).position !== 'static' && every.get(n) > every.get(c))) return true;
+          }
+          return false;
+        };
+        const hides = (c, o) => {
+          const r = reach(c, o);
+          return r.right - r.left > 2 && r.bottom - r.top > 2 && words().find(r, ([p, l]) => !c.contains(p) && !above(p, c)
+            && (!p.checkVisibility || p.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
+            && l.some((t) => { line.selectNodeContents(t); return Array.from(line.getClientRects()).some((q) => meet(r, q)); }));
+        };
+        const grounded = (e) => { const cs = look(e); return !cutOut(cs) && (read(cs.backgroundColor)[3] > .5 || cs.backgroundImage !== 'none'); };
+        const panels = (e, deep) => Array.from(e.children).flatMap((c) => (c.namespaceURI === SVG || SKIP.test(c.localName) || ours(c) ? [] : grounded(c) ? [c] : deep ? panels(c, deep - 1) : []));
+        over.forEach((c) => (grounded(c) ? [c] : panels(c, 5)).forEach((o) => {
+          // (Something put above the page, a menu, does so whatever is under it: it must not go down with the box it is in.)
+          if (solid.has(o) || !((look(c).position === 'absolute' && height(c) > 0 && o.textContent.trim()) || hides(c, o))) return;
+          solid.add(o);
+          openUp(up(o), null);
+        }));
       };
 
       // ---- Stepping back ----
@@ -5801,29 +6056,40 @@
       };
       // The surface under a change goes pale, and the change on it does the talking.
       const surface = (e, at) => {
-        const cs = look(e), own = read(cs.backgroundColor), image = cs.backgroundImage !== 'none', o = groundOf(e);
+        const cs = look(e), own = read(cs.backgroundColor), o = groundOf(e);
         if (cutOut(cs)) return { g: at.g, o: at.o, tinted: at.tinted };
+        const list = lined.get(e) || [], g = list.reduce((c, b) => paleOf(b, c), face(e, cs, at, list.length ? coat(cs, at.o, lum(read(cs.color)) > .7) : o));
+        return { g: g, o: o, tinted: at.tinted, seat: own[3] < .05 && cs.backgroundImage === 'none' && !list.length ? at.seat : null };
+      };
+      // A veil over the page would turn into fog, and hide the changes under it: it steps back by becoming thinner.
+      const isVeil = (e, cs, own) => own[3] > .05 && own[3] < .95 && cs.backgroundImage === 'none' && /absolute|fixed/.test(cs.position) && !hasWords(e) && where(e).width > innerWidth * .9 && where(e).height > innerHeight * .9;
+      const clear = (e, cs, part) => ['backdrop-filter', '-webkit-backdrop-filter'].forEach((k) => { if (!/^(none)?$/.test(cs.getPropertyValue(k))) set(e, k, 'none', part); });
+      // (part: what a style sheet draws before or after its content.)
+      const face = (e, cs, at, o, part) => {
+        const image = cs.backgroundImage !== 'none', veil = !part && isVeil(e, cs, read(cs.backgroundColor));
+        const own = veil ? read(cs.backgroundColor).slice(0, 3).concat(read(cs.backgroundColor)[3] * FAINT) : read(cs.backgroundColor);
         let g = at.g;
         if (own[3] >= .05) {
           const flat = over(own, at.o), far = Math.abs(lum(flat) - lum(page)) > .12;
           const c = far ? mix(grey(own), .09, page) : spread(flat) > 18 ? mix(grey(own), .6, page) : null;
-          if (c) set(e, 'background-color', css(c, own[3]));
+          if (c || veil) set(e, 'background-color', css(c || own, own[3]), part);
+          if (veil) clear(e, cs);
           g = over(c ? c.concat(own[3]) : own, g);
         }
         if (image) {
           const pale = cs.backgroundImage.replace(COLOUR, (v) => { const c = read(v); return css(mix(grey(c), .12, page), c[3]); });
           if (/url\(/.test(pale)) { // a veil over the photo; the other lists get an entry for it
             const veil = css(page, .88);
-            set(e, 'background-image', 'linear-gradient(' + veil + ',' + veil + '),' + pale);
-            set(e, 'background-size', 'auto,' + cs.backgroundSize);
-            set(e, 'background-position', '0 0,' + cs.backgroundPosition);
-            set(e, 'background-repeat', 'repeat,' + cs.backgroundRepeat);
+            set(e, 'background-image', 'linear-gradient(' + veil + ',' + veil + '),' + pale, part);
+            set(e, 'background-size', 'auto,' + cs.backgroundSize, part);
+            set(e, 'background-position', '0 0,' + cs.backgroundPosition, part);
+            set(e, 'background-repeat', 'repeat,' + cs.backgroundRepeat, part);
             if (/no-repeat/.test(cs.backgroundRepeat) && !/cover|100%/.test(cs.backgroundSize)) { // an icon, not a photo
-              set(e, 'background-image', pale); ['background-size', 'background-position', 'background-repeat'].forEach((n) => { delete paints.get(e)[''][n]; });
+              set(e, 'background-image', pale, part); ['background-size', 'background-position', 'background-repeat'].forEach((n) => { delete paints.get(e)[part || ''][n]; });
             } else g = mix(o, .12, page);
-          } else { set(e, 'background-image', pale); g = mix(grey(o), .12, page); }
+          } else { set(e, 'background-image', pale, part); g = mix(grey(o), .12, page); }
         }
-        return { g: g, o: o, tinted: at.tinted, seat: own[3] < .05 && !image ? at.seat : null };
+        return g;
       };
       const lines = (e) => {
         const cs = look(e);
@@ -5866,12 +6132,27 @@
         }
       };
 
+      // The browser lays such a veil under a dialog that a script has opened.
+      const backdrops = () => ['dialog:modal', ':popover-open'].forEach((of) => {
+        let all = [];
+        try { all = document.querySelectorAll(of); } catch (err) { return; /* one that does not know of it */ }
+        all.forEach((e) => {
+          const cs = getComputedStyle(e, '::backdrop'), own = read(cs.backgroundColor);
+          if (own[3] <= .05 || own[3] >= .95) return;
+          let kind = '';
+          for (let n = e; n && !kind; n = up(n)) kind = kindOf(n);
+          set(e, 'background-color', kind ? css(hue(kind, page), own[3] * .12) : css(Math.abs(lum(own) - lum(page)) > .12 ? mix(grey(own), .09, page) : own, own[3] * FAINT), '::backdrop');
+          clear(e, cs, '::backdrop');
+        });
+      });
+
       // ---- Words that went or came ----
       const words = (e, kind, at) => {
         if (SKIP.test(e.localName) || ours(e) || e.hasAttribute('data-diff-hide')) return;
         kind = kindOf(e) || (namesOf(e).length ? kind.slice(0, 3) + (e.hasAttribute('data-diff-moved') ? ' moved' : '') : kind); // of what moved, that which was changed
         if (e.namespaceURI === SVG) { if (kindOf(e)) shapes(e, kind, at.g); return; }
-        const cs = look(e), own = read(cs.backgroundColor), g = at.g, t = hue(kind, g), o = groundOf(e);
+        const dyed = (list, c) => (list || []).reduce((c, b) => (b.picture || /url\(/.test(b.cs.backgroundImage) ? coatOf(b, c) : mix(hue(kind, c), .08, c)), c);
+        const cs = look(e), own = read(cs.backgroundColor), g = dyed(upon.get(e), at.g), t = hue(kind, lined.has(e) ? dyed(lined.get(e), g) : g), o = groundOf(e);
         if (PICTURE.test(e.localName)) {
           keepInk(e, at);
           if (e.localName === 'object') { if (hasWords(e)) setInk(e, css(t)); kids(e).forEach((c) => words(c, kind, at)); } // what stands in for it when it does not load
@@ -5900,12 +6181,20 @@
         let on = { g: g, o: o, tinted: true };
         const image = cs.backgroundImage !== 'none' && !cutOut(cs), gradient = image && !/url\(/.test(cs.backgroundImage), flat = over(own, g);
         // A surface of its own, a button or a badge, becomes a pale one of the same colour.
-        if (!cutOut(cs) && (gradient || (own[3] > .05 && (Math.abs(lum(flat) - lum(g)) > .12 || spread(flat) > 24)))) {
+        if (isVeil(e, cs, own)) { // (the page under it is there to be read)
+          set(e, 'background-color', css(t, own[3] * .12));
+          clear(e, cs);
+          on = { g: over(t.concat(own[3] * .12), g), o: o, tinted: true };
+        } else if (!cutOut(cs) && (gradient || (own[3] > .05 && (Math.abs(lum(flat) - lum(g)) > .12 || spread(flat) > 24)))) {
           const empty = !e.firstElementChild && !e.textContent.trim() && e.offsetHeight < 60, c = empty ? t : mix(t, .08, g);
           set(e, 'background-color', css(c));
           if (image) set(e, 'background-image', 'none');
           on = { g: c, o: o, tinted: true };
         } else if (own[3] >= .05 && !cutOut(cs)) on = { g: over(own, g), o: o, tinted: true };
+        if (lined.has(e)) {
+          on = { g: dyed(lined.get(e), on.g), o: o, tinted: true };
+          lined.get(e).forEach((b) => { if (b.part && !/url\(/.test(b.cs.backgroundImage)) { set(e, 'background-color', css(mix(t, .08, g)), b.part); set(e, 'background-image', 'none', b.part); } });
+        }
         if (cutOut(cs) && cs.backgroundImage !== 'none') { set(e, 'background-image', 'none'); set(e, '-webkit-text-fill-color', css(t)); }
         if (!/^(td|th|tr|table|thead|tbody|tfoot)$/.test(e.localName)) SIDES.forEach((s) => {
           if (parseFloat(cs.getPropertyValue('border-' + s + '-width')) && read(cs.getPropertyValue('border-' + s + '-color'))[3]) set(e, 'border-' + s + '-color', css(mix(t, .55, g)));
@@ -5959,39 +6248,86 @@
         });
       };
 
-      // An element made pale is painted as a layer of its own, on top of whatever is not: a card
-      // pulled up over a picture would go under it, and so would a label laid on one. Put those
-      // back on top.
+      // ---- Who lies on whom ----
+      // What is made pale is drawn as a layer of its own, and a layer lies over all that is none, in the order
+      // of the page: a bar that stays at the top, a label on a picture, a card pulled up over one would go under
+      // the words that come after it. So what lay on those goes up, and what lay on that goes up with it: what is
+      // pale stays at 0, what floats goes to 1, what was put somewhere to 2, and what the page itself had put
+      // higher goes up by as much. All of it only where two do meet, or may, when the page scrolls.
+      const LAYER = { transform: 'none', translate: 'none', rotate: 'none', scale: 'none', perspective: 'none', filter: 'none', backdropFilter: 'none', clipPath: 'none', maskImage: 'none', mixBlendMode: 'normal', isolation: 'auto' };
       const inOrder = () => {
-        const rects = new Map(), at = (e) => { let r = rects.get(e); if (!r) rects.set(e, r = e.getBoundingClientRect()); return r; };
-        const meet = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2;
         const pale = new Set(resting), flat = (e) => { const cs = look(e); return cs.position === 'static' && cs.opacity === '1' && cs.transform === 'none'; };
-        const fresh = resting.filter(flat);
-        const raise = (e) => {
-          const cs = look(e);
-          if (Number(cs.zIndex) > 0 || inDrawing(e)) return;
-          if (cs.position === 'static') {
-            if (SIDES.some((s) => cs[s] !== 'auto')) return;
-            set(e, 'position', 'relative');
-          }
-          set(e, 'z-index', '1');
-        };
-        later.forEach(raise);
-        // What was put somewhere, and what floats: the boxes of the paragraphs beside a float lie
-        // over it, and now they would take its clicks. Inside a pale layer the layer has to go up.
-        placed.concat(floats).forEach((e) => {
-          let layer = e;
-          for (let n = up(e); n; n = up(n)) if (pale.has(n)) layer = n;
-          if (fresh.some((f) => f !== layer && meet(at(e), at(f)) && (layer.compareDocumentPosition(f) & 5) === 4 && !layer.contains(f))) raise(layer);
-        });
-        const homes = new Set(fresh.map((f) => f.parentElement).filter(Boolean));
-        homes.forEach((home) => {
+        const fresh = resting.filter(flat), apart = new Set(), level = new Map(), order = (e) => every.get(e);
+        // A box of the flow with a change in it, and before it a pale one that it lay on.
+        new Set(fresh.map((f) => f.parentElement).filter(Boolean)).forEach((home) => {
           const before = [];
           for (let c = home.firstElementChild; c; c = c.nextElementSibling) {
             if (pale.has(c)) { if (flat(c)) before.push(c); continue; }
             if (!holds.has(c) && !kindOf(c) && !namesOf(c).length) continue;
-            if (look(c).position === 'static' && look(c).display !== 'contents' && before.slice(-12).some((f) => meet(at(c), at(f)))) set(c, 'isolation', 'isolate');
+            if (look(c).position === 'static' && look(c).display !== 'contents' && before.slice(-12).some((f) => meet(where(c), where(f)))) { set(c, 'isolation', 'isolate'); apart.add(c); }
           }
+        });
+        if (!placed.length && !floats.length) return;
+        // The boxes that e is drawn with: each placed one around it, up to the nearest that is a layer with all that is in it.
+        const layers = new Map();
+        const isLayer = (e) => {
+          let is = layers.get(e);
+          if (is === undefined) {
+            const cs = look(e);
+            layers.set(e, is = /fixed|sticky/.test(cs.position) || cs.opacity !== '1' || (cs.zIndex !== 'auto' && (cs.position !== 'static' || /flex|grid/.test(look(up(e) || root).display)))
+              || Object.keys(LAYER).some((k) => cs[k] && cs[k] !== LAYER[k]) || /transform|opacity|filter|perspective|clip|mask|isolation/.test(cs.willChange) || /paint|layout|strict|content/.test(cs.contain));
+          }
+          return is || apart.has(e) || pale.has(e) || level.has(e);
+        };
+        const frames = (e, known) => {
+          const p = up(e);
+          if (!p) return [root];
+          let l = known.get(p);
+          if (!l) known.set(p, l = isLayer(p) ? [p] : look(p).position !== 'static' ? [p].concat(frames(p, known)) : frames(p, known));
+          return l;
+        };
+        const raise = (e, to) => {
+          const cs = look(e);
+          if (level.has(e) || inDrawing(e)) return;
+          if (cs.position === 'static') {
+            // (Whatever is placed in it must not take it for its frame.)
+            if (!pale.has(e) && cs.transform === 'none' && cs.filter === 'none' && placed.concat(high).some((x) => x !== e && /absolute|fixed/.test(look(x).position) && e.contains(x))) return;
+            set(e, 'position', 'relative');
+            if (SIDES.some((s) => cs[s] !== 'auto')) set(e, 'inset', 'auto');
+          }
+          set(e, 'z-index', String(to));
+          level.set(e, to);
+        };
+        const first = new Map(), now = new Map(), beds = new Map();
+        fresh.concat(Array.from(apart)).forEach((p) => {
+          const f = frames(p, first)[0];
+          if (!beds.has(f)) beds.set(f, shelf());
+          beds.get(f).put(where(p), p);
+        });
+        // Is there something pale after e that e lay on?
+        const sunk = (e, r, known) => frames(e, known).some((f) => beds.has(f) && beds.get(f).find(r, (p) => order(p) > order(e) && !e.contains(p)));
+        // (The boxes of the paragraphs beside a float lie over it, and would take its clicks. Inside
+        // something pale that has to go up as a whole.)
+        const low = shelf(), put = [], lids = new Map();
+        const lid = (e) => { if (pale.has(e)) return e; const p = up(e); if (!p) return null; if (!lids.has(p)) lids.set(p, lid(p)); return lids.get(p); };
+        const float = (e, r) => { if (level.has(e) || sunk(e, r, first)) { raise(e, 1); if (level.has(e)) low.put(r, [e, frames(e, first)[0]]); } };
+        floats.concat(placed, high).forEach((e) => {
+          const l = lid(e) || e, floated = look(e).position === 'static' && look(e).float !== 'none', r = reach(e);
+          if (l !== e ? flat(l) : floated) float(l, r);
+          else if (!(Number(look(l).zIndex) > 0)) put.push([l, r]);
+        });
+        const tops = shelf(), roof = (e) => { const f = frames(e, now); return f[f.length - 1]; };
+        put.sort((a, b) => order(a[0]) - order(b[0])).forEach(([e, r]) => {
+          const f = frames(e, now);
+          if (!level.has(e) && (later.has(e) || sunk(e, r, now) || low.find(r, (q) => q[0] !== e && f.includes(q[1])) || tops.find(r, (q) => order(q) < order(e) && roof(q) === f[f.length - 1]))) raise(e, 2);
+          if (level.has(e)) tops.put(r, e);
+        });
+        const floors = new Map();
+        high.forEach((e) => { const l = lid(e), f = roof(e); if (l && l !== e) return; if (floors.has(f)) floors.get(f).push(e); else floors.set(f, [e]); });
+        floors.forEach((l, f) => {
+          const passed = (e, z, q) => (z < level.get(q) || (z === level.get(q) && order(e) < order(q))) && roof(q) === f;
+          if (l.some((e) => { const z = Number(look(e).zIndex), r = reach(e); return z < 3 && (tops.find(r, (q) => passed(e, z, q)) || low.find(r, (q) => passed(e, z, q[0]))); }))
+            l.forEach((e) => set(e, 'z-index', String(Math.min(2147483647, Number(look(e).zIndex) + 2))));
         });
       };
 
@@ -6007,6 +6343,8 @@
         if (e.hasAttribute('data-diff-dot')) { set(e, 'background-color', css(hue(sideKind(), at.g))); set(e, 'box-shadow', '0 0 0 1.5px ' + css(at.g)); }
         if (SKIP.test(e.localName) || ours(e) || e.hasAttribute('data-diff-hide')) return;
         const kind = kindOf(e), part = isPart(e), names = saysOnly(e) ? [] : namesOf(e), cs = look(e);
+        if (backs.has(e) && !marked(backs.get(e))) { stepBack(backs.get(e), at); return; }
+        if (upon.has(e) && !kind) at = { g: upon.get(e).reduce((c, b) => paleOf(b, c), at.g), o: upon.get(e).reduce((c, b) => coatOf(b, c), at.o), tinted: at.tinted };
         const inside = (on) => kids(e).forEach((c) => walk(c, on));
         const standing = () => ({ g: cs.backgroundImage !== 'none' && !cutOut(cs) ? groundOf(e) : over(read(cs.backgroundColor), at.g), o: groundOf(e), tinted: at.tinted }); // as the page has it
         if (dial(e)) { bar(e, at); return; }
@@ -6075,6 +6413,8 @@
         let on = at;
         if (!part && cs.display !== 'contents') { on = surface(e, at); lines(e); }
         if (!part) pseudos(e, (p, ps) => {
+          const b = (lined.get(e) || []).find((x) => x.part === p);
+          if (b) { stepBack(b, at); return; }
           set(e, 'filter', faint(ps), p);
           set(e, 'color', ps.color, p); set(e, '-webkit-text-fill-color', ps.webkitTextFillColor, p);
         });
@@ -6524,7 +6864,7 @@
         shared.replaceSync(text);
         shadows.forEach((s) => { s.adoptedStyleSheets = Array.from(s.adoptedStyleSheets).concat(shared); });
       };
-      // Under "transition: all" our colours would fade in, and be read half way the next time.
+      // Under "transition: all" our colours would fade in and out, and be read half way the next time.
       // The page's own transitions, the ones already running, go on.
       const running = () => (document.getAnimations ? document.getAnimations() : []);
       const settle = (own) => running().forEach((a) => {
@@ -6535,6 +6875,7 @@
         added.forEach((n) => n.remove());
         added = [];
         if (light) return;
+        const own = new Set(running());
         rule([]);
         [document].concat(Array.from(shadows)).forEach((r) => r.querySelectorAll('[data-diff-paint]').forEach((e) => e.removeAttribute('data-diff-paint')));
         shadows.forEach((s) => { if (shared) s.adoptedStyleSheets = Array.from(s.adoptedStyleSheets).filter((x) => x !== shared); });
@@ -6543,16 +6884,18 @@
         forced.forEach((f) => f[0].style.setProperty(f[1], f[2], 'important'));
         forced = [];
         document.querySelectorAll('[data-diff-whole="no"]').forEach((e) => e.setAttribute('data-diff-whole', ''));
+        settle(own);
       };
       const on = () => {
-        const own = new Set(running());
         off();
+        const own = new Set(running());
         spots = [];
         // Nothing to point at, on this side or the other: the page is left as it is.
         if (!document.body || !(document.body.querySelector(MARKS) || document.querySelector('style[data-diff-any]'))) { place(); return; }
-        settle(own);
         styles = new Map(); grounds = new Map(); paints = new Map(); seats = new Map(); copies = new Map(); dimmed = new Set();
         if (oneColumn()) beside();
+        rects = new Map();
+        behind();
         page = paper();
         [FAINT, MOVED] = lum(page) < .5 ? [.36, .6] : [.46, .7];
         const says = read(look(document.body).color);
@@ -6562,11 +6905,15 @@
         let at = { g: back, o: back, tinted: false };
         if ((lum(back) < .62 && spread(back) > 90) || Math.abs(lum(back) - lum(page)) > .12) {
           const pale = mix(grey(back), .1, page);
-          [root, document.body].forEach((e) => { set(e, 'background-color', css(pale)); set(e, 'background-image', 'none'); });
+          // (The ground of the body is that of the whole page, under all that is on it, as long as the page has none of its own.)
+          const bare = !read(look(root).backgroundColor)[3] && look(root).backgroundImage === 'none';
+          [root, document.body].forEach((e) => { set(e, 'background-color', bare && e !== root ? 'transparent' : css(pale)); set(e, 'background-image', 'none'); });
           at = { g: pale, o: back, tinted: false };
         }
+        (lined.get(document.body) || []).forEach((b) => { const was = at; at = { g: paleOf(b, at.g), o: back, tinted: at.tinted }; if (b.part) stepBack(b, was); });
         if (hasWords(document.body)) { thin(document.body, at); at.tinted = true; }
         for (let c = document.body.firstElementChild; c; c = c.nextElementSibling) walk(c, at);
+        backdrops();
         pictures();
         arrows();
         inOrder();
@@ -6611,7 +6958,10 @@
   // already marked, with this script at the end of its <body>.
   var me = document.currentScript;
   var LIVE = !!me && me.getAttribute('data-diff-tool') === 'live';
+  // What the tool knows this page by. The page itself cannot see it, so nothing it sends passes for ours.
+  var NAME = me ? me.getAttribute('data-diff-pane') : '';
   if (LIVE) me.parentNode.removeChild(me);
+  function askFor(url){ parent.postMessage({ __htmlLink: url, of: NAME }, '*'); }
   // This frame is a sandboxed about:srcdoc: storage, cookies and changing the URL all throw
   // there, and a page that remembers its theme or its open tab would stop at that line.
   if (LIVE) (function(){
@@ -6653,6 +7003,29 @@
         }
       };
     });
+    // Both pages are dealt the same numbers: what they make up, sample figures say, is no difference then.
+    var deal = 1;
+    Math.random = function(){
+      deal = (deal + 0x6D2B79F5) | 0;
+      var t = Math.imul(deal ^ (deal >>> 15), 1 | deal);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    // What a closed root holds is on the screen like the rest, and could not be read.
+    var attach = Element.prototype.attachShadow;
+    if (attach) Element.prototype.attachShadow = function(init){ return attach.call(this, Object.assign({}, init, { mode: 'open' })); };
+    // A tab that a script opens goes the way of a link to another page (see outsideOf): one, not one from each side.
+    var opens = window.open;
+    window.open = function(url){
+      var to = null;
+      try { to = new URL(String(url), document.baseURI); } catch (err) {}
+      if (!url || !to || !/^https?:$/.test(to.protocol)) return opens.apply(window, arguments);
+      if (byReader()) askFor(to.href);
+      return null;
+    };
+    // The tool is told when the page goes away, and whether the reader sent it (see wentAway).
+    parent.postMessage({ __htmlPane: 'here', of: NAME }, '*');
+    window.addEventListener('pagehide', function(){ parent.postMessage({ __htmlPane: 'left', of: NAME, asked: Date.now() - acted < 3000 }, '*'); });
   })();
   // Alt+T / Option+T toggles the preview. Keys pressed inside this sandboxed pane never reach
   // the parent window, so report it. (Same condition as the parent's listener.)
@@ -6671,18 +7044,29 @@
   // A drag that began in the page (a picture pulled along) carries 'Files' too.
   var ownDrag = false;
   var filesDragged = function(e){ return !ownDrag && !!e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types, 'Files') >= 0; };
-  window.addEventListener('dragstart', function(){ ownDrag = true; }, true);
-  window.addEventListener('dragend', function(){ ownDrag = false; }, true);
+  // (The tool is told of it, and that it is over: the other pane knows nothing of it.)
+  window.addEventListener('dragstart', function(){ ownDrag = true; parent.postMessage({ __htmlDrag: 'own' }, '*'); }, true);
+  window.addEventListener('dragend', function(){ ownDrag = false; parent.postMessage({ __htmlDrag: 'over' }, '*'); }, true);
   window.addEventListener('dragenter', function(e){ if (filesDragged(e)) parent.postMessage({ __htmlDrag: true }, '*'); }, true);
   // Let go of before the areas are up, a file would be opened in the pane.
   ['dragover', 'drop'].forEach(function(type){ window.addEventListener(type, function(e){ if (filesDragged(e)) e.preventDefault(); }); });
   // Side by side the pane is as high as its page and the tool does the scrolling. The arrow and page
   // keys reach it from here by themselves, Space does not.
+  var pressed = null; // what was clicked last: with the focus nowhere, the keys go there
+  window.addEventListener('pointerdown', function(e){ pressed = e.composedPath()[0]; }, true);
+  function rolls(el, up){ // does it, or something around it, scroll by itself and still have a way to go?
+    for (; el && el.nodeType === 1 && el !== document.body && el !== document.documentElement; el = el.parentElement || el.getRootNode().host){
+      if (el.scrollHeight < el.clientHeight + 2 || !/auto|scroll/.test(getComputedStyle(el).overflowY)) continue;
+      if (up ? el.scrollTop > 0 : el.scrollTop + el.clientHeight < el.scrollHeight - 1) return true;
+    }
+    return false;
+  }
   lastly('keydown', function(e){
     if (e.key !== ' ' || !e.isTrusted || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
     if (document.documentElement.scrollHeight > window.innerHeight + 1) return;
     var el = e.composedPath()[0];
     if (el.closest && el.closest('input, textarea, select, button, summary, [contenteditable]')) return;
+    if (rolls(el === document.body || el === document.documentElement ? pressed : el, e.shiftKey)) return;
     e.preventDefault();
     parent.postMessage({ __htmlKey: e.shiftKey ? 'pageUp' : 'pageDown' }, '*');
   });
@@ -6728,7 +7112,7 @@
     var url = outsideOf(e);
     if (url === null) return null;
     // A click mirrored into the other pane is only stopped, so that one tab opens and not two.
-    return function(){ if (e.isTrusted) parent.postMessage({ __htmlLink: url }, '*'); };
+    return function(){ if (e.isTrusted) askFor(url); };
   }
   function follow(raw){
     try { if (location.hash !== raw) location.replace('about:srcdoc' + raw); } catch (err) {}
@@ -6838,14 +7222,188 @@
   function pageHeight(){
     var de = document.documentElement;
     if (de.scrollHeight > window.innerHeight + 1 || !document.body) return de.scrollHeight;
-    var most = de.getBoundingClientRect().height, all = document.body.querySelectorAll('*');
+    return Math.ceil(Math.max(pageEnd(false), goesByWindow(de) ? 0 : de.getBoundingClientRect().height));
+  }
+  // Where the content ends. A box that scrolls inside grows with the frame in a page built as an app, and
+  // then shows all it holds: that counts. One that stays as it is (rigid) ends at its edge, and so does
+  // every box when it is asked what shows (shown).
+  var rigid = new WeakSet(), edges = new Map();
+  function pageEnd(shown){
+    var body = document.body, most = 0, all = body.querySelectorAll('*');
+    cutters = new Map();
+    if (!shown) edges = new Map();
     for (var i = 0; i < all.length; i++){
-      var r = all[i].getBoundingClientRect();
-      if (!r.height || r.bottom + window.scrollY <= most || !drawn(all[i])) continue;
-      for (var n = all[i], fixed = false; n && !fixed; n = n.parentElement) fixed = getComputedStyle(n).position === 'fixed';
-      if (!fixed) most = r.bottom + window.scrollY;
+      var r = all[i].getBoundingClientRect(), end = r.bottom + window.scrollY;
+      if (!r.height || end <= most || ours(all[i]) || !drawn(all[i])) continue;
+      cutBy(all[i]).forEach(function(c){
+        if (!c.y) return;
+        var edge = areaOf(c.box).bottom + window.scrollY;
+        if (!shown && end > edge) edges.set(c.box, c.box.clientHeight);
+        if (shown || rigid.has(c.box)) end = Math.min(end, edge);
+        else if (end > edge && c.freeY) end = Math.max(end, edge + c.box.scrollHeight - c.box.clientHeight - c.box.scrollTop);
+      });
+      if (end > most && !isFixed(all[i])) most = end;
     }
-    return Math.ceil(most);
+    // And what the page keeps free below that. What a box of a given height holds hangs out of it, and nothing
+    // is kept free below; any other is pushed down by it, margins and all.
+    var root = document.documentElement, page = getComputedStyle(root), own = getComputedStyle(body), px = function(c, k){ return Math.max(0, parseFloat(c[k]) || 0); };
+    var high = function(el){ var v = given(el, 'height'); return !!v && v.value !== 'auto'; };
+    if (high(body)) return most;
+    var hang = lowest(body), inner = px(own, 'paddingBottom') + px(own, 'borderBottomWidth'), low = body.getBoundingClientRect().bottom + window.scrollY;
+    var pushed = goesByWindow(body), open = runsOn(own) && (pushed || Math.abs(hang.low - low) < 1), to = pushed ? hang.low + (open ? 0 : hang.room + inner) : low;
+    if (!high(root)) to += Math.max(px(own, 'marginBottom'), open ? hang.room : 0) + px(page, 'paddingBottom') + px(page, 'borderBottomWidth') + px(page, 'marginBottom');
+    return Math.max(most, to);
+  }
+  // Does the margin of the last thing in it, where that ends with the box, run together with its own?
+  function runsOn(c){ return /^(block|list-item)$/.test(c.display) && c.overflowY === 'visible' && !parseFloat(c.paddingBottom) && !parseFloat(c.borderBottomWidth); }
+  function lowest(box){ // where the last thing in the flow ends, and the margin below it
+    var last = null, low = 0, room = 0;
+    Array.prototype.forEach.call(box.childNodes, function(n){
+      var c = null, r;
+      if (n.nodeType === 1){
+        if (ours(n) || !drawn(n)) return;
+        c = getComputedStyle(n);
+        if (/absolute|fixed/.test(c.position) || c.float !== 'none') return;
+        r = n.getBoundingClientRect();
+      } else if (n.nodeType === 3 && /\\S/.test(n.data)){
+        r = document.createRange();
+        r.selectNodeContents(n);
+        r = r.getBoundingClientRect();
+      } else return;
+      if (r.height && r.bottom + window.scrollY >= low){ low = r.bottom + window.scrollY; last = c && n; }
+    });
+    while (last){
+      var s = getComputedStyle(last), next = last.lastElementChild;
+      room = Math.max(room, parseFloat(s.marginBottom) || 0);
+      last = next && runsOn(s) && Math.abs(next.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom) < 1 ? next : null;
+    }
+    return { low: low, room: room };
+  }
+  function given(el, name){ try { return el.computedStyleMap().get(name); } catch (err) { return null; } }
+  function goesByWindow(el){ // html or body: as high as the window, or at least that
+    return ['height', 'min-height'].some(function(name){ var v = given(el, name); return !!v && !(v.value === 'auto' || v.value === 0); });
+  }
+
+  // ---- As high as the screen ----
+  // To the page its frame is the window, and that gets as high as the page: a first screen of 100vh, a
+  // share of the height, what a script makes of innerHeight grow with it, and the page gets higher still.
+  // So where a page grows with its frame, both frames are made as high as the reader's view once more, the
+  // sizes are read there (inView), and what is another one in the high frame is held at that (pins).
+  var HELD = ['height', 'min-height', 'max-height', 'padding-top', 'padding-bottom', 'margin-top', 'margin-bottom', 'font-size', 'row-gap', 'flex-basis', 'top', 'bottom'];
+  var told = null, viewAt = 0, sizes = null, pins = new Map(), pinnedAt = 0, pinSheet = null, rounds = 0, asking = false;
+  function sure(el){ // has it a height of its own that a share can be taken of?
+    var v = given(el, 'height');
+    if (!v || v.value === 'auto') return false;
+    return v.unit === 'px' || el === document.documentElement || !el.parentElement || sure(el.parentElement);
+  }
+  function sizesOf(el){
+    var map, out = {};
+    try { map = el.computedStyleMap(); } catch (err) { return out; }
+    HELD.forEach(function(name, i){
+      var v = map.get(name), px = null, of = el.parentElement;
+      if (!v) return;
+      if (v.unit === 'px') px = v.value;
+      else if (i < 3 && v.unit !== undefined || (i < 3 && v.toSum)){ // a share, or a sum with one
+        if (of && (!/^(absolute|fixed)$/.test(getComputedStyle(el).position)) && !sure(of)) return;
+        try {
+          var parts = v.unit === 'percent' ? [v] : v.toSum('px', 'percent').values, c = of && getComputedStyle(of);
+          var whole = of ? of.clientHeight - parseFloat(c.paddingTop) - parseFloat(c.paddingBottom) : window.innerHeight;
+          if (i === 0) whole = null;
+          px = whole === null ? parseFloat(getComputedStyle(el).height) : parts.reduce(function(sum, p){ return sum + (p.unit === 'percent' ? p.value / 100 * whole : p.value); }, 0);
+        } catch (err) { px = null; }
+      }
+      if (px !== null && !isNaN(px)) out[name] = px;
+    });
+    return out;
+  }
+  function readSizes(){
+    var out = { at: window.innerHeight, of: new Map(), boxes: [] };
+    under(document, '*').forEach(function(el){
+      if (ours(el) || el.closest('head, svg *')) return;
+      out.of.set(el, sizesOf(el));
+      if (el !== document.body && el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY)) out.boxes.push({ el: el, high: el.clientHeight, over: el.scrollHeight - el.clientHeight });
+    });
+    return out;
+  }
+  function writePins(){
+    var rules = [], known = new Map();
+    pins.forEach(function(pin, el){
+      if (!known.has(pin.css)){ known.set(pin.css, known.size + 1); rules.push('[' + HOLD + '="' + known.size + '"]{' + pin.css + '}'); }
+      el.setAttribute(HOLD, known.get(pin.css));
+    });
+    if (!pinSheet || !pinSheet.isConnected){
+      pinSheet = document.createElement('style');
+      pinSheet.setAttribute('data-diff-tool', '');
+      document.head.insertBefore(pinSheet, document.head.firstChild);
+    }
+    pinSheet.textContent = rules.length ? '@layer diff-paint{' + rules.join('') + '}' : '';
+  }
+  function unpin(){ pins.forEach(function(pin, el){ el.removeAttribute(HOLD); }); pins = new Map(); if (pinSheet) pinSheet.textContent = ''; }
+  function pin(){
+    var was = sizes, now = new Map(), grown = was.boxes.filter(function(b){ return b.high >= viewAt * .4 && b.el.clientHeight > b.high + 1; });
+    sizes = null;
+    was.of.forEach(function(a, el){ if (el.isConnected && !el.hasAttribute(ALIGN_PAD_ATTR) && !el.hasAttribute('data-align-high')) now.set(el, sizesOf(el)); });
+    now.forEach(function(b, el){
+      var a = was.of.get(el), css = '', at = {}, place = getComputedStyle(el).position, over = null;
+      Object.keys(a).forEach(function(name){
+        if (!(name in b) || Math.abs(a[name] - b[name]) <= .5 || (el === document.documentElement && name !== 'font-size') || (place === 'fixed' && name !== 'max-height')) return;
+        var up = el.parentElement, same = name === 'font-size' && up && was.of.has(up) && was.of.get(up)[name] === a[name] && (now.get(up) || {})[name] === b[name];
+        if (same) return; // it has it from there
+        at[name] = [a[name], b[name]];
+        var px = a[name];
+        if (name === 'height' && el === document.body){ css += 'height:auto!important;min-height:' + Math.max(px, a['min-height'] || 0) + 'px!important;'; return; }
+        if (name === 'min-height' && el === document.body && at.height) return;
+        if (name === 'height'){ // the whole of what scrolls in there is shown
+          if (over === null) over = grown.reduce(function(most, g){ return el === g.el || el.contains(g.el) ? Math.max(most, g.over) : most; }, 0);
+          px += over;
+        }
+        css += name + ':' + Math.round(px * 100) / 100 + 'px!important;';
+      });
+      if (css) pins.set(el, { css: css, at: at });
+    });
+    pinnedAt = window.innerHeight;
+    writePins();
+  }
+  // Is every pin still what it stands for? The class that asked for a whole screen may be gone.
+  function recheck(){
+    if (!pins.size || window.innerHeight === viewAt) return;
+    quiet(function(){
+      var n = pins.size;
+      pins.forEach(function(pin, el){ el.removeAttribute(HOLD); });
+      var gone = [];
+      pins.forEach(function(pin, el){
+        var now = el.isConnected ? sizesOf(el) : {};
+        if (!Object.keys(pin.at).every(function(name){
+          var a = pin.at[name][0], b = pin.at[name][1], want = a + (b - a) * (window.innerHeight - viewAt) / (pinnedAt - viewAt);
+          return Math.abs(now[name] - want) <= 2 || Math.abs(now[name] - b) <= 2;
+        })) gone.push(el);
+      });
+      gone.forEach(function(el){ pins.delete(el); });
+      pins.forEach(function(pin, el){ el.setAttribute(HOLD, ''); });
+      writePins();
+      if (gone.length) moved = true;
+    });
+  }
+  // The frame has been given another height.
+  function resized(){
+    if (!told || asking || !document.body || window.innerHeight <= viewAt + 1 || ++rounds > 8) return;
+    var ask = false, again = false;
+    quiet(function(){
+      if (sizes){ pin(); again = true; }
+      var end = pageEnd(true), grew = document.documentElement.scrollHeight > window.innerHeight + 1;
+      if (window.innerHeight !== told.at) edges.forEach(function(high, box){ if (!rigid.has(box) && Math.abs(box.clientHeight - high) <= 1){ rigid.add(box); again = true; } });
+      if (!again) ask = grew || (end > told.end + 2 && Math.abs(end - told.total) > 2);
+    });
+    if (ask && asks < 3){ asks++; rounds = 0; asking = true; postToParent({ type: 'screen' }); }
+    else if (again) postToParent({ type: 'settled' });
+    else appear();
+  }
+  // Side by side nothing scrolls in here: what waits for the reader to come by has its turn now. (Not
+  // without end: there are pages that go on for ever.)
+  function appear(){
+    if (!LIVE || calls < 1) return;
+    calls--;
+    document.dispatchEvent(new Event('scroll', { bubbles: true }));
   }
 
   function clearAlignSpacers(){
@@ -7055,7 +7613,7 @@
       byFlow[flow].push({ index: Number(el.getAttribute('data-sync-index')), el: el });
     }
     var out = {};
-    for (var flow in byFlow){
+    Object.keys(byFlow).forEach(function(flow){ // not for..in: some pages add names to every object
       var items = byFlow[flow];
       items.sort(function(a, b){ return a.index - b.index; });
       var boundary = flowContainer(flow) || document.body;
@@ -7066,7 +7624,7 @@
         prev = frame;
       }
       out[flow] = flags;
-    }
+    });
     return out;
   }
 
@@ -7555,7 +8113,7 @@
   // 0).
   function applyLevelAlign(level, counterpartByFlow, counterpartFramesByFlow){
     var mineByFlow = measureLevelBlocks(level);
-    var flows = {}, blocks = {}, runs = {}, f;
+    var blocks = {}, runs = {};
     Array.prototype.forEach.call(document.querySelectorAll('[data-sync-depth="' + level + '"]'), function(e){
       var name = e.getAttribute('data-sync-flow') + ':' + e.getAttribute('data-sync-index');
       blocks[name] = blocks[name] || lastPart(e);
@@ -7565,23 +8123,18 @@
       var run = e.getAttribute('data-sync-run').split(':');
       runs[run[0] + ':' + run[3]] = Number(run[4]);
     });
-    for (f in mineByFlow) flows[f] = true;
-    for (f in counterpartByFlow) flows[f] = true;
-
-    for (var flow in flows){
+    Object.keys(Object.assign({}, mineByFlow, counterpartByFlow)).forEach(function(flow){
       // This flow's container (the boundary). Keeps the range, over which the
       // spacer's insertion point may be lifted out to the outside of the
       // "parent's last (first) child" chain, confined within this container
       // (see the comment on climbLastChildChain/climbFirstChildChain).
       var boundary = flowContainer(flow);
-      if (!boundary) continue; // This flow doesn't exist on my side
+      if (!boundary) return; // This flow doesn't exist on my side
 
       var mine = mineByFlow[flow] || {};
       var counterpart = counterpartByFlow[flow] || {};
       var counterpartFrames = (counterpartFramesByFlow && counterpartFramesByFlow[flow]) || {};
-      var maxIndex = -1, k;
-      for (k in mine){ if (Number(k) > maxIndex) maxIndex = Number(k); }
-      for (k in counterpart){ if (Number(k) > maxIndex) maxIndex = Number(k); }
+      var maxIndex = Object.keys(mine).concat(Object.keys(counterpart)).reduce(function(most, k){ return Math.max(most, Number(k)); }, -1);
 
       var cursor = null; // The element processed up to just before (the real one, or the spacer just inserted)
       for (var idx = 0; idx <= maxIndex; idx++){
@@ -7621,7 +8174,7 @@
         // When it exists on neither side (a block made up of only ins/del
         // that vanished from both), there's nothing to fill, so do nothing.
       }
-    }
+    });
   }
 
   function postToParent(msg){
@@ -8016,21 +8569,171 @@
     // Reached body without finding a block: the mark itself is the closest we can point at.
     return mark;
   }
-  // Every distinct stop element with its document-coordinate top (unsorted, not collapsed).
+
+  // A list that scrolls by itself, a text cut after three lines, a row of slides: a change in there may
+  // lie beyond the edge. It is counted at that edge, and the box is moved or opened when the reader gets
+  // to it. cutters: element -> the boxes that cut off what is in it, from the inside out.
+  var cutters = new Map(), fixedIn = new Map(), viewHigh = 0;
+  function upOf(el){ return el.parentElement || (el.parentNode && el.parentNode.host) || null; }
+  function holds(p, pos){ // is p what something out of the flow is placed in?
+    var s = getComputedStyle(p);
+    return (pos === 'absolute' && s.position !== 'static') || s.transform !== 'none' || s.filter !== 'none' || s.perspective !== 'none' || /paint|layout|strict|content/.test(s.contain);
+  }
+  function cutBy(el, pos){
+    var p = upOf(el);
+    pos = pos || getComputedStyle(el).position;
+    if (pos === 'absolute' || pos === 'fixed') while (p && !holds(p, pos)) p = upOf(p);
+    return p && p !== document.documentElement ? cutsIn(p) : [];
+  }
+  function cutsIn(p){
+    if (cutters.has(p)) return cutters.get(p);
+    var s = getComputedStyle(p), out = cutBy(p, s.position);
+    var y = s.overflowY !== 'visible' && p.scrollHeight > p.clientHeight + 1, x = s.overflowX !== 'visible' && p.scrollWidth > p.clientWidth + 1;
+    if ((x || y) && !/^(inline|contents)$/.test(s.display) && (p !== document.body || getComputedStyle(document.documentElement).overflowY !== 'visible'))
+      out = [{ box: p, x: x, y: y, freeX: /auto|scroll/.test(s.overflowX), freeY: /auto|scroll/.test(s.overflowY), rtl: s.direction === 'rtl' }].concat(out);
+    cutters.set(p, out);
+    return out;
+  }
+  function areaOf(box){ // what shows of its content, in the window
+    var b = box.getBoundingClientRect(), kx = box.offsetWidth ? b.width / box.offsetWidth : 1, ky = box.offsetHeight ? b.height / box.offsetHeight : 1;
+    var l = b.left + box.clientLeft * kx, t = b.top + box.clientTop * ky;
+    return { left: l, top: t, right: l + box.clientWidth * kx, bottom: t + box.clientHeight * ky, kx: kx, ky: ky };
+  }
+  function lineOf(el){ // where it begins
+    var r = Array.prototype.filter.call(el.getClientRects(), function(r){ return r.width > 1 && r.height > 1; })[0] || el.getBoundingClientRect();
+    return { left: r.left, right: r.right, top: r.top, bottom: Math.min(r.bottom, r.top + 24) };
+  }
+  function isFixed(el){ // with all it holds, whatever the window shows
+    for (var n = el, path = [], is = null; is === null; n = upOf(n)){
+      if (!n || n === document.documentElement) is = false;
+      else if (fixedIn.has(n)) is = fixedIn.get(n);
+      else { path.push(n); if (getComputedStyle(n).position === 'fixed') is = true; }
+    }
+    path.forEach(function(n){ fixedIn.set(n, is); });
+    return is;
+  }
+  // Where a change counts on the page (from: the top of its paragraph, where that is near), what cuts it
+  // off, and how much is seen together with it. The distance beyond an edge only keeps the order there.
+  function spotOf(mark, from){
+    var r = lineOf(mark), y = from === undefined ? r.top : from, cut = null, boxed = false, high = viewHigh || window.innerHeight, wide = window.innerWidth;
+    cutBy(mark).forEach(function(c){
+      var a = areaOf(c.box), far = function(d){ return Math.min(.9, Math.abs(d) * 1e-5); }, h = r.bottom - r.top, w = r.right - r.left, out = '';
+      if (c.y){
+        high = Math.min(high, a.bottom - a.top);
+        boxed = boxed || c.freeY;
+        if (Math.min(r.bottom, a.bottom) - Math.max(r.top, a.top) >= h / 2) y = Math.max(y, a.top);
+        else {
+          out = 'y';
+          y = r.top > a.top ? a.bottom - 1 + far(y - a.bottom) : a.top - far(a.top - y);
+          r.top = r.top > a.top ? a.bottom - h : a.top;
+          r.bottom = r.top + h;
+        }
+      }
+      if (c.x){
+        wide = Math.min(wide, a.right - a.left);
+        if (Math.min(r.right, a.right) - Math.max(r.left, a.left) < Math.min(w, 24) / 2){
+          out = out || 'x';
+          y += ((r.left > a.left) !== c.rtl ? 1 : -1) * (.5 + far(r.left - a.left) / 2);
+          r.left = r.left > a.left ? a.right - Math.min(w, 24) : a.left;
+          r.right = r.left + w;
+        }
+      }
+      if (out && !cut) cut = { box: c.box, free: out === 'y' ? c.freeY : c.freeX, axis: out };
+    });
+    return { y: y + (window.scrollY && isFixed(mark) ? 0 : window.scrollY), cut: cut, boxed: boxed || !!cut, high: high, wide: wide };
+  }
+  // (Something that stays at the edge of the window is counted where it stands in the page, or the jump
+  // would meet it again after every step.)
+  function unstuck(fn){
+    var parts = [], known = new Set();
+    if (window.scrollY > 0) Array.prototype.forEach.call(document.querySelectorAll(JUMP_MARK_SEL), function(mark){
+      for (var n = mark; n && n !== document.body && !known.has(n); n = upOf(n)){
+        known.add(n);
+        if (getComputedStyle(n).position === 'sticky' && !cutBy(n).some(function(c){ return c.freeY; })) parts.push(n);
+      }
+    });
+    if (!parts.length) return fn();
+    return quiet(function(){
+      var was = parts.map(function(n){ return [n, n.getAttribute('style')]; });
+      parts.forEach(function(n){ n.style.setProperty('position', 'relative', 'important'); n.style.setProperty('inset', 'auto', 'important'); });
+      try { return fn(); } finally { was.forEach(function(w){ if (w[1] === null) w[0].removeAttribute('style'); else w[0].setAttribute('style', w[1]); }); }
+    });
+  }
+  // Move the boxes around it so that it shows, with some of what stands before it.
+  function bring(mark){
+    cutBy(mark).forEach(function(c){
+      var a = areaOf(c.box), r = lineOf(mark);
+      if (c.y && c.freeY) c.box.scrollTo({ top: c.box.scrollTop + (r.top - a.top - Math.min((a.bottom - a.top) / 3, 120)) / a.ky, behavior: 'instant' });
+      if (c.x && c.freeX && (r.left < a.left || r.right > a.right)){
+        var wide = r.right - r.left > a.right - a.left, by = wide ? (c.rtl ? r.right - a.right : r.left - a.left) : (r.left + r.right - a.left - a.right) / 2;
+        c.box.scrollTo({ left: c.box.scrollLeft + by / a.kx, behavior: 'instant' });
+      }
+    });
+  }
+  // Where the page has to go for it: to the top of the box it is in, if it can be seen from there.
+  function topFor(mark, y){
+    var r = lineOf(mark), high = viewHigh || window.innerHeight;
+    var from = cutBy(mark).filter(function(c){ return c.y && c.freeY; }).reverse().map(function(c){ return areaOf(c.box).top; }).filter(function(top){ return r.bottom - top < high * .7; })[0];
+    return from === undefined ? y : Math.min(y, from + window.scrollY);
+  }
+  function countAt(mark, unit){ // a stop, as it stands now
+    var head = unit.getBoundingClientRect().top, line = lineOf(mark).top, at = spotOf(mark);
+    return line - head < at.high * .6 && line >= head ? spotOf(mark, head) : at;
+  }
+  // A heading that stays at the top of the window may lie over what the jump went to.
+  var aim = null, landed = null;
+  function uncover(){
+    for (var i = 0; aim && aim.isConnected && i < 3; i++){
+      var r = lineOf(aim), over = document.elementFromPoint(Math.max(1, Math.min(window.innerWidth - 2, r.left + Math.min(r.right - r.left, 24) / 2)), (r.top + r.bottom) / 2), n = over;
+      if (!over || over.contains(aim) || aim.contains(over)) break;
+      while (n && !/fixed|sticky/.test(getComputedStyle(n).position)) n = upOf(n);
+      if (!n || n.contains(aim)) break;
+      var low = n.getBoundingClientRect().bottom;
+      if (low > window.innerHeight * .6) break;
+      window.scrollBy({ top: r.top - low - 12, behavior: 'instant' });
+    }
+    landed = window.scrollY;
+  }
+
+  // Every distinct stop element with its document-coordinate top (unsorted, not collapsed). What is seen
+  // together is one stop.
   // (A number that only counted on is one only where nothing else changed.)
-  function jumpStopEntries(all){
-    var seen = [], out = [], shapes = [];
+  function jumpStopEntries(all){ return unstuck(function(){ return stopEntries(all); }); }
+  function follows(a, b){ // nothing a reader sees stands between the two
+    var next = null, seen = function(n){
+      while (n && (n.nodeType === 8 || (n.nodeType === 3 && !/\\S/.test(n.data)) || (n.nodeType === 1 && (/^(script|style|template|link|meta|noscript)$/.test(n.localName) || n.hasAttribute('data-align-spacer'))))) n = n.nextSibling;
+      return n;
+    };
+    for (var n = a; n && n !== document.body && !(next = seen(n.nextSibling)); n = n.parentNode);
+    while (next && next !== b && next.nodeType === 1 && next.contains(b)) next = seen(next.firstChild);
+    return next === b;
+  }
+  function stopEntries(all){
+    var seen = new Map(), out = [], shapes = [], run = null;
+    cutters = new Map(); fixedIn = new Map();
     Array.prototype.forEach.call(document.querySelectorAll(JUMP_MARK_SEL), function(mark){
       if (mark.closest('[data-align-spacer]') || (!all && (mark.getAttribute('data-diff-moved') === 'nth' || mark.hasAttribute('data-diff-again')))) return;
       var wordless = !jumpMarkHasContent(mark);
       if (wordless && !mark.matches('[data-diff-attr], hr, svg *')) return;
+      var whole = mark.hasAttribute('data-diff-block');
       mark = boxOf(mark);
       if (!mark || !drawn(mark) || (veils && veilOf(mark) && veilOf(mark) !== mark && doors.some(function(d){ return d.root.contains(mark); }))) return;
       if (wordless){ shapes.push(mark); return; }
       var unit = jumpStopUnitOf(mark);
-      if (!unit || unit.hasAttribute('data-align-spacer') || seen.indexOf(unit) >= 0) return;
-      seen.push(unit);
-      out.push({ el: unit, y: unit.getBoundingClientRect().top + window.scrollY });
+      if (!unit || unit.hasAttribute('data-align-spacer')) return;
+      var was = seen.get(unit), line = lineOf(mark);
+      var at = was ? spotOf(mark) : countAt(mark, unit);
+      var beside = function(l){ return Math.abs(line.top - l.top) < at.high * .6 && (!at.cut || Math.abs(line.left - l.left) < at.wide * .6); };
+      if (was && was.some(beside)) return;
+      if (at.cut && !at.cut.free && doors.some(function(d){ return d.cut && d.root.contains(mark); })) return;
+      seen.set(unit, (was || []).concat(line));
+      // Blocks that came or went one right after the other are one change: a stop for each screenful of it.
+      // (A column: its cells stand one below the other, each in its row.)
+      var place = /^t[dh]$/.test(unit.localName) ? unit.parentNode : unit;
+      var on = whole && !was && run && (run.el === place || follows(run.el, place)) ? run.line : null, held = on && beside(on);
+      run = whole ? { el: place, line: held ? on : line } : null;
+      if (held) return;
+      out.push({ el: unit, mark: mark, again: !!was, more: !!was || !!on, y: at.y, cut: !!at.cut, boxed: at.boxed });
     });
     // A bar, a dot, a part of a drawing has no words to stop at. It is a place of its own only where
     // none of its drawing, or of the line it stands in, is one.
@@ -8040,30 +8743,48 @@
       while (all.ownerSVGElement) all = all.ownerSVGElement;
       var unit = all === mark ? jumpStopUnitOf(mark) : all;
       if (out.some(function(o){ return unit.contains(o.el) || o.el.contains(unit); })) return;
-      out.push({ el: mark, y: r.top + window.scrollY });
+      out.push({ el: mark, mark: mark, y: spotOf(mark).y });
     });
-    return out.length || all ? out : jumpStopEntries(true);
+    return out.length || all ? out : stopEntries(true);
+  }
+  var stops = [];
+  function arrived(req, mark, unit){ // tell where it is now, and where the page has to go for it
+    unstuck(function(){
+      cutters = new Map(); fixedIn = new Map();
+      var y = (unit ? countAt(mark, unit) : spotOf(mark)).y;
+      parent.postMessage({ __htmlJump: true, type: 'opened', req: req, y: y, top: topFor(mark, y) }, '*');
+    });
   }
   window.addEventListener('message', function(e){
     if (e.source !== window.parent) return;
     var data = e.data;
-    if (!data || data.__htmlJump !== true) return;
+    if (!data || data.__htmlJump !== true || !document.body) return;
     if (data.type === 'stops'){
+      viewHigh = data.view || 0;
       dotDoors();
-      var here = jumpStopEntries();
+      stops = jumpStopEntries();
       parent.postMessage({ __htmlJump: true, type: 'stops', req: data.req,
-        stops: here.map(function(e){ return e.y; }), inside: here.map(function(e){ return !!within && within.contains(e.el); }),
-        doors: doorStops(), door: within && within.isConnected ? doorAt(within) : null, open: !!(raised || shown), scrollY: window.scrollY,
-        maxScroll: Math.max(0, document.documentElement.scrollHeight - window.innerHeight) }, '*');
+        stops: stops.map(function(e){ return { y: e.y, cut: !!e.cut, boxed: !!e.boxed, more: !!e.more, inside: !!within && within.contains(e.el) }; }),
+        doors: doorStops(), door: within && within.isConnected ? doorAt(within) : null, open: !!(raised || shown || pushed), scrollY: window.scrollY, landed: landed }, '*');
     } else if (data.type === 'open'){
       openDoor(data.key, data.req, data.back);
+    } else if (data.type === 'bring'){
+      var stop = stops[data.key];
+      if (stop && stop.mark.isConnected) bring(stop.mark);
+      setTimeout(function(){ // the other side follows
+        if (!stop || !stop.mark.isConnected) return parent.postMessage({ __htmlJump: true, type: 'opened', req: data.req, y: null }, '*');
+        aim = stop.mark;
+        arrived(data.req, aim, stop.again ? null : stop.el);
+      }, 60);
     } else if (data.type === 'leave'){
       lower();
     } else if (data.type === 'scrollTo'){
       // Instant, not smooth: the button gets pressed in quick succession, and a smooth scroll
       // would make the next press read a position that is still moving. No flash on landing,
       // the same as the Markdown View's jump: the marks themselves show where the change is.
-      window.scrollTo({ top: Math.max(0, Number(data.y) - 16) });
+      window.scrollTo({ top: Math.max(0, Number(data.y) - 16), behavior: 'instant' });
+      aim = data.key === undefined || !stops[data.key] ? aim : stops[data.key].mark;
+      uncover();
     }
   });
 
@@ -8073,11 +8794,23 @@
     // the source window).
     if (e.source !== window.parent) return;
     var data = e.data;
-    if (!data || data.__htmlAlign !== true) return;
+    if (!data || data.__htmlAlign !== true || !document.body) return; // its load asks again
+    align(data);
+  });
+  function align(data){
+    if (data.type === 'rows' && data.screen && !data.ready){ // the frame is about to be as high as the view
+      data.tries = (data.tries || 0) + 1;
+      data.ready = data.tries > 40 || (data.seen && Math.abs(window.innerHeight - data.view) <= 1);
+      data.seen = Math.abs(window.innerHeight - data.view) <= 1;
+      if (!data.ready){ setTimeout(function(){ align(data); }, 16); return; }
+    }
     putOn();
+    if (data.type === 'rows' && !data.screen) recheck();
     quiet(function(){
     if (data.type === 'rows'){
       clearAlignSpacers();
+      viewAt = data.view || window.innerHeight;
+      if (data.screen){ asking = false; unpin(); sizes = Math.abs(window.innerHeight - viewAt) <= 1 ? readSizes() : null; }
       postToParent({ type: 'rows', seq: data.seq, rows: { tables: measureRows(), code: measureCode() } });
     } else if (data.type === 'remeasure'){
       // The spacers of the round before are gone by now ('rows' opens every round), and the
@@ -8094,12 +8827,13 @@
       postToParent({ type: 'positions', seq: data.seq, level: data.level, points: levelPoints(data.level) });
       paint.place();
       seen = tops();
+      if (data.level === 0) told = { at: window.innerHeight, total: pageHeight(), end: pageEnd(true) };
     } else if (data.type === 'correct'){
       applyCorrections(data.list || []);
       postToParent({ type: 'corrected', seq: data.seq, level: data.level, total: pageHeight() });
     }
     });
-  });
+  }
 
   if (!LIVE) watchImagesForRealign();
   else window.addEventListener('DOMContentLoaded', watchImagesForRealign);
@@ -8114,7 +8848,8 @@
   var STATE = /^(class|style|hidden|open|inert|tabindex|disabled|selected|checked|aria-.*|data-state)$/;
   var watcher = null, busy = false, undo = [], held = [], stamped = [], before = new WeakMap();
   var last = null, off = false, changed = false, moved = false, sent = 0, spare = 3, settle = 0, since = 0, operated = 0;
-  var sheet = null;
+  var acted = 0; // like operated, and what the reader did on the other side counts too
+  var sheet = null, HOLD = 'data-diff-screen', asks = 0, calls = 3;
 
   function ours(n){ return n.nodeType === 1 && (n.hasAttribute('data-diff-tool') || n.hasAttribute(ALIGN_ATTR)); }
   // Do our own work on the document without taking it for the page's.
@@ -8139,7 +8874,7 @@
   // Where everything stood when the two panes were last lined up; nothing to redo while it holds.
   var seen = null;
   var paint = (${paintPane})(); // red, green and the rest of the page pale
-  function tops(){ var t = collectTops(), k, out = []; for (k in t) out.push(k + '=' + Math.round(t[k])); return out.join(' '); }
+  function tops(){ var t = collectTops(); return Object.keys(t).map(function(k){ return k + '=' + Math.round(t[k]); }).join(' '); }
 
   function squash(s){ return s.replace(/\\s+/g, ''); }
   // Give el the marks the compared copy has: every attribute of ours.
@@ -8159,8 +8894,11 @@
   }
   // The compared copy holds the same nodes in the same order, plus wrappers around some of them
   // and, in the single column, what was deleted. Walk both and repeat those on the live nodes.
+  // (Scripts and the like are on no screen and need no marks; and a block that is gone may stand after one
+  // in the copy and before it in the page.)
+  var NEVER = /^(script|style|template|link|meta|noscript)$/;
   function weave(live, copy, gone){
-    var kids = Array.prototype.filter.call(live.childNodes, function(n){ return !ours(n); });
+    var kids = Array.prototype.filter.call(live.childNodes, function(n){ return !ours(n) && !NEVER.test(n.localName || ''); });
     var at = 0, pos = 0, ok = true, jobs = [], plan = [];
     var isText = function(){ return at < kids.length && kids[at].nodeType === 3; };
     var skipBlank = function(){
@@ -8191,6 +8929,7 @@
         } else if (m.nodeType === 1 && !m.hasAttribute('data-diff-tool')){
           if ((gone && m.matches(gone)) || (m.hasAttribute('data-diff-br') && !m.firstChild)) out.push({ ghost: m, from: [at, pos] });
           else if (m.localName === 'template' && m.hasAttribute('shadowrootmode')){ if (live.shadowRoot) jobs.push([live.shadowRoot, m.content]); }
+          else if (NEVER.test(m.localName)) continue;
           else if (m.matches(WRAP)){ var w = { wrap: m, items: [] }; read(m.childNodes, w.items); out.push(w); }
           else {
             skipBlank();
@@ -8207,17 +8946,18 @@
     jobs.forEach(function(j){
       if (j[0].nodeType === 1){
         // A place that no longer reads as it was compared waits for the next comparison.
-        if (j[1].hasAttribute('data-diff-block') && squash(j[0].textContent) !== plainText(j[1], gone)) return;
+        if (j[1].hasAttribute('data-diff-block') && plainText(j[0]) !== plainText(j[1], gone)) return;
         stamp(j[0], j[1]);
       }
       if (!/^(script|style|template|iframe|textarea|canvas|noscript)$/.test(j[0].localName || '')) weave(j[0], j[1], gone);
     });
   }
+  // What a block says to a reader. In what it holds besides (a <noscript>, a sheet filled by a script, the
+  // words for who cannot see a canvas) the page and the copy of it differ.
   function plainText(m, gone){
-    if (!gone || !m.querySelector(gone)) return squash(m.textContent);
-    var c = m.cloneNode(true);
-    c.querySelectorAll(gone).forEach(function(n){ n.remove(); });
-    return squash(c.textContent);
+    var out = '', w = document.createTreeWalker(m, 5, function(n){ return n.nodeType === 1 && (NEVER.test(n.localName) || n.localName === 'canvas' || ours(n) || (gone && n.matches(gone))) ? 2 : 1; });
+    if (m.localName !== 'canvas') while (w.nextNode()) if (w.currentNode.nodeType === 3) out += w.currentNode.data;
+    return squash(out);
   }
   function lay(live, kids, plan){
     var cuts = new Map(), has = false;
@@ -8324,8 +9064,11 @@
       held = [];
     });
   }
+  var passed = 0;
   function showMarks(msg){
-    if (msg.n !== sent || changed) return; // the page has moved on; its next report is coming
+    // The page has moved on and its next report is coming. Not twice in a row: some never stop.
+    if (msg.n !== sent || (changed && !passed++)) return;
+    passed = 0;
     takeOff(false);
     quiet(function(){
       last = { doc: new DOMParser().parseFromString(msg.html, 'text/html'), gone: msg.gone };
@@ -8351,8 +9094,10 @@
       if (n.nodeType === 3 || n.nodeType === 8) return inert.importNode(n, false);
       if (n.nodeType !== 1 || ours(n)) return null;
       if (n.localName === 'template') return inert.importNode(n, true);
-      var c = inert.importNode(n, false), was = before.get(n), i, k;
-      if (n.localName === 'canvas'){
+      var c = inert.importNode(n, false), was = before.get(n), i;
+      c.removeAttribute(HOLD);
+      if (n.localName === 'canvas') drawn0.set(n, pictures.get(n));
+      if (n.localName === 'canvas' && !restless.has(n)){
         try {
           var img = inert.createElement('img');
           for (i = 0; i < c.attributes.length; i++) img.setAttribute(c.attributes[i].name, c.attributes[i].value);
@@ -8360,7 +9105,7 @@
           c = img;
         } catch (err) {} // a tainted canvas stays a canvas
       }
-      if (was) for (k in was) try { if (was[k] === null) c.removeAttribute(k); else c.setAttribute(k, was[k]); } catch (err) {} // a name only the parser takes
+      if (was) Object.keys(was).forEach(function(k){ try { if (was[k] === null) c.removeAttribute(k); else c.setAttribute(k, was[k]); } catch (err) {} }); // a name only the parser takes
       if (n.localName === 'noscript') return c;
       if (n.shadowRoot){
         var t = inert.createElement('template');
@@ -8375,9 +9120,31 @@
     };
     var html = '<!DOCTYPE html>\\n' + copy(document.documentElement).outerHTML;
     changed = false; moved = false;
+    asks = rounds = 0;
     sent++;
     putOn();
     parent.postMessage({ __htmlLive: true, type: 'state', n: sent, html: html }, '*');
+  }
+
+  // A chart draws itself over a second, and no node changes while it does: look at the picture, a small
+  // copy of it. One that is still on the move after three seconds is a show without an end; on neither
+  // side is it waited for again or compared.
+  var pictures = new WeakMap(), drawn0 = new WeakMap(), restless = new WeakSet(), pad48 = null;
+  function pictureOf(c){
+    try {
+      if (!pad48){ pad48 = document.createElement('canvas'); pad48.width = pad48.height = 48; pad48 = pad48.getContext('2d', { willReadFrequently: true }); pad48.imageSmoothingQuality = 'medium'; }
+      pad48.clearRect(0, 0, 48, 48);
+      if (c.width && c.height) pad48.drawImage(c, 0, 0, 48, 48);
+      return Array.prototype.reduce.call(pad48.getImageData(0, 0, 48, 48).data, function(h, v){ return (h * 31 + v) | 0; }, 7);
+    } catch (err) { pad48 = null; return 0; } // tainted
+  }
+  function drawing(){ // the canvases that do not look as they did at the last look
+    return under(document, 'canvas').filter(function(c){
+      if (restless.has(c)) return false;
+      var was = pictures.get(c), now = pictureOf(c);
+      pictures.set(c, now);
+      return was !== now;
+    });
   }
 
   // Wait for the page to go quiet, then report what changed. Never forever: a clock or an
@@ -8385,12 +9152,16 @@
   function settleSoon(wait){
     if (!since) since = Date.now();
     clearTimeout(settle);
-    settle = setTimeout(function(){
+    settle = setTimeout(function look(){
+      var busy = LIVE ? drawing() : [];
+      if (busy.length && Date.now() - since < 3000){ settle = setTimeout(look, 120); return; }
+      busy.forEach(function(c){ restless.add(c); });
       since = 0;
+      if (LIVE && sent && under(document, 'canvas').some(function(c){ return !restless.has(c) && drawn0.get(c) !== pictures.get(c); })) changed = true;
       var asked = Date.now() - operated < 3000;
       if (LIVE && !sent) report();
       else if (LIVE && changed && (asked || spare > 0)){ if (!asked) spare--; report(); }
-      else { moved = false; dotDoors(); if (tops() !== seen) postToParent({ type: 'settled' }); }
+      else { moved = false; recheck(); dotDoors(); if (tops() !== seen) postToParent({ type: 'settled' }); }
       if (sent || !LIVE) bringUp();
     }, Math.min(wait || 120, Math.max(0, (sent || !LIVE ? 1000 : 3000) - (Date.now() - since))));
   }
@@ -8442,9 +9213,9 @@
     Object.keys(d.attrs).forEach(function(k){ only[k] = all.filter(function(el){ return el.getAttribute(k) === d.attrs[k]; }).length === 1; });
     all.forEach(function(el, i){
       if (last && last.gone && el.closest(last.gone)) return;
-      var s = Math.max(0, 6 - Math.abs(i - d.nth)), k, text;
+      var s = Math.max(0, 6 - Math.abs(i - d.nth)), text;
       if (d.id || el.id) s += d.id === el.id ? 100 : -10;
-      for (k in d.attrs) s += el.getAttribute(k) !== d.attrs[k] ? -3 : only[k] ? 40 : 15;
+      Object.keys(d.attrs).forEach(function(k){ s += el.getAttribute(k) !== d.attrs[k] ? -3 : only[k] ? 40 : 15; });
       if (d.text){
         text = squash(el.textContent).slice(0, 80);
         s += text === d.text ? 30 : text && (text.indexOf(d.text) >= 0 || d.text.indexOf(text) >= 0) ? 12 : 0;
@@ -8461,6 +9232,7 @@
   function tellLater(op){ setTimeout(function(){ tell(op); }, 40); } // after the click that caused it
   var EXPAND = ['aria-expanded', 'aria-selected', 'aria-pressed'];
   function stateOf(el){ var s = {}; EXPAND.forEach(function(a){ if (el.hasAttribute(a)) s[a] = el.getAttribute(a); }); return s; }
+  function stateKey(el){ return EXPAND.map(function(a){ return el.getAttribute(a); }).join(); }
   function byReader(){ return Date.now() - operated < 1000; }
   function control(el){ var l = el.closest('label'); return el.matches('input,select,textarea,option') ? el : l ? l.control : null; }
   function strike(el, k){ ['keydown', 'keyup'].forEach(function(t){ el.dispatchEvent(new KeyboardEvent(t, { key: k.key, code: k.code, bubbles: true, cancelable: true, composed: true })); }); }
@@ -8477,13 +9249,24 @@
     el.dispatchEvent(new MouseEvent('click', init));
   }
 
-  window.addEventListener('pointerdown', function(e){ if (e.isTrusted) operated = Date.now(); }, true);
+  // What each part around the pointer said of itself as it went down. One that says the same after the
+  // click either stays as it is or is not that far yet: that tells the other side nothing.
+  var grip = new Map();
+  window.addEventListener('pointerdown', function(e){
+    if (!e.isTrusted) return;
+    operated = acted = Date.now();
+    grip = new Map(e.composedPath().filter(function(n){ return n.nodeType === 1; }).map(function(n){ return [n, stateKey(n)]; }));
+  }, true);
   ['click', 'input', 'change', 'keydown', 'submit'].forEach(function(type){
     window.addEventListener(type, function(e){
       if (type === 'keydown' && !/^(Arrow|Home|End|Page|Escape|Enter| )/.test(e.key)) return;
+      if (type === 'keydown') grip = new Map();
       var el = e.composedPath ? e.composedPath()[0] : e.target;
       if (!el || el.nodeType !== 1) return;
-      if (e.isTrusted){ operated = Date.now(); spare = 3; }
+      if (e.isTrusted){
+        operated = acted = Date.now(); spare = 3; asks = rounds = 0; calls = Math.max(calls, 1);
+        if (LIVE && !el.closest('canvas') && document.querySelector('canvas')) settleSoon(); // a chart drawn anew changes no node
+      }
       var typing = el.matches('input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=button]):not([type=submit]),textarea,[contenteditable]');
       if (type === 'keydown' && typing && e.key !== 'Escape' && e.key !== 'Enter') return;
       var ghost = el.closest('del[data-diff="del"],[data-diff-block="del"]') && last && last.gone;
@@ -8509,7 +9292,9 @@
       if (hit.localName === 'summary') return; // the <details> says when it opens
       if (hit.localName === 'a' && hit.hasAttribute('href') && !/^\\s*(#|javascript:)/i.test(hit.getAttribute('href'))) return;
       d = describe(hit);
-      setTimeout(function(){ tell({ kind: 'click', to: d, state: stateOf(hit) }); }, 0);
+      var was = grip.has(hit) ? grip.get(hit) : stateKey(hit);
+      grip = new Map();
+      setTimeout(function(){ tell({ kind: 'click', to: d, state: stateOf(hit), same: stateKey(hit) === was }); }, 0);
     } else if (type === 'input' || type === 'change'){
       if (!el.matches('input,select,textarea') || el.type === 'file' || el.type === 'password') return;
       d = describe(el);
@@ -8642,14 +9427,16 @@
       rolled.set(el, el.scrollLeft + ',' + el.scrollTop);
       return;
     }
-    spare = 3;
+    spare = 3; asks = rounds = 0; calls = Math.max(calls, 1);
     if (LIVE) takeOff(true);
     operated = 0; // what this sets off is not sent back
+    acted = Date.now();
     try {
       if (op.kind === 'click'){
-        if (agrees(el, op.state) !== true) press(el);
+        var had = stateKey(el);
+        if (op.same || agrees(el, op.state) !== true) press(el);
         setTimeout(function(){ // still behind?
-          if (agrees(el, op.state) !== false) return;
+          if (agrees(el, op.state) !== false || (op.same && stateKey(el) !== had)) return;
           if (LIVE) takeOff(true);
           operated = 0;
           try { hold(el); } catch (err) {}
@@ -8661,7 +9448,7 @@
         else if (el.localName === 'dialog' && !el.hasAttribute('popover')){ if (!op.open && el.open) el.close(); }
         else if (el.hasAttribute('popover') && el.matches(':popover-open') !== op.open) el.togglePopover(op.open);
       } else if (op.kind === 'show'){
-        show(el, op.on);
+        (op.cut ? letOut : show)(el, op.on);
       } else if (op.kind === 'key'){
         strike(el, op);
       } else if (op.kind === 'value'){
@@ -8722,7 +9509,7 @@
   }
   // What opens root: { el: the part to press }, with { pick } for a choice in a list, { hover }
   // for a menu, { step } for a sequence that is only walked through. null when nothing tells.
-  function partFor(root){
+  function partFor(root, slide){
     if (root.localName === 'details') return { el: root.querySelector('summary') || root };
     var all = under(document, '*'), i, k, n;
     for (n = root.parentElement; n; n = n.parentElement) if (n.shadowRoot) all = all.concat(under(n.shadowRoot, '*'));
@@ -8746,14 +9533,14 @@
       }
     }
     if (other) return { el: other };
-    if (LIVE || document.styleSheets.length){ readHover(); n = root.parentElement && hoverable(root.parentElement); if (n && inSight(n)) return { el: n, hover: true }; }
+    if (!slide && (LIVE || document.styleSheets.length)){ readHover(); n = root.parentElement && hoverable(root.parentElement); if (n && inSight(n)) return { el: n, hover: true }; }
     // One of a set of panels: the part at the same place in a set of as many parts before them.
     var parts = all.filter(function(p){ return p.matches(PARTS) && inSight(p); }), at = mates.indexOf(root);
     var OWN = 'dialog,[popover],[role=dialog],[role=alertdialog]'; // opened by name, never by place
     if (mates.length > 1 && at >= 0 && !root.matches(OWN)){
       var sets = new Map(), fit = null;
       parts.forEach(function(p){
-        if (p.getRootNode() === document && !(p.compareDocumentPosition(root) & 4)) return;
+        if (!slide && p.getRootNode() === document && !(p.compareDocumentPosition(root) & 4)) return; // dots stand below their slides
         var layer = p.closest(OWN);
         if (layer && !layer.contains(root)) return;
         var box = p.parentElement;
@@ -8771,29 +9558,62 @@
     // A folded body right under its heading, or a cut text with its "more" beside it.
     var head = root.previousElementSibling;
     while (head && ours(head)) head = head.previousElementSibling;
-    if (head && inSight(head) && !root.matches(OWN) && !head.matches(OWN)){ n = head.matches(PARTS) ? head : head.querySelector(PARTS); if (n) return { el: n }; }
-    n = root.parentElement && under(root.parentElement, PARTS).filter(function(p){ return !root.contains(p) && inSight(p) && MORE.test(p.textContent); })[0];
+    if (!slide && head && inSight(head) && !root.matches(OWN) && !head.matches(OWN)){ n = head.matches(PARTS) ? head : head.querySelector(PARTS); if (n) return { el: n }; }
+    n = !slide && root.parentElement && under(root.parentElement, PARTS).filter(function(p){ return !root.contains(p) && inSight(p) && MORE.test(p.textContent); })[0];
     if (n) return { el: n };
     // Slides and steps: one of the set is in sight, the others are reached by going on.
-    var here = mates.filter(inSight);
-    if (mates.length > 1 && here.length === 1) return { step: true, forth: mates.indexOf(here[0]) < at, mates: mates };
+    var here = mates.filter(slide ? inView : inSight);
+    if (mates.length > 1 && here.length >= 1 && (slide || here.length === 1)) return { step: true, slide: slide, forth: mates.indexOf(here[0]) < at, mates: mates };
     return null;
   }
   // A section that was there before and is folded now: nothing new inside for that.
   function onlyFolded(el){ return el.localName === 'details' && !el.hasAttribute('data-diff-block'); }
+  // A box the reader cannot scroll cuts el off: what has to be opened for it. Of a row of slides that is the
+  // slide, of a text that is cut the text.
+  function cutRoot(el){
+    var cut = spotOf(el).cut;
+    if (!cut || cut.free) return null;
+    if (cut.axis === 'y') return { root: cut.box, below: true };
+    for (var n = el, slide = null; n && n !== cut.box; n = upOf(n)){ var s = spotOf(n).cut; if (s && s.box === cut.box && s.axis === 'x') slide = n; }
+    return !slide || jumpStopUnitOf(el) === cut.box || getComputedStyle(slide).display === 'inline' ? { root: cut.box } : { root: slide, slide: cut.box };
+  }
+  // A slide has its dots and arrows, a text that is cut off below perhaps its "more". (A cell or a line that
+  // is cut has nothing, and the buttons around it mean something else.)
+  var MORE_TEXT = /続き|もっと|さらに|全文|すべて|全て|開く|展開|more|expand/i;
+  function cutPart(door){
+    if (door.slide) return partFor(door.root, true);
+    var box = door.root, n = null;
+    if (!door.below) return null;
+    if (box.id) n = under(document, PARTS).filter(function(p){ return !box.contains(p) && inSight(p) && [p.getAttribute('aria-controls'), (p.getAttribute('data-target') || p.getAttribute('data-bs-target') || p.getAttribute('href') || '').replace(/^#/, '')].indexOf(box.id) >= 0; })[0];
+    n = n || (box.parentElement && under(box.parentElement, PARTS).filter(function(p){ return !box.contains(p) && !p.matches('a[href]:not([href^="#"])') && inSight(p) && MORE_TEXT.test(p.textContent); })[0]);
+    return n ? { el: n } : null;
+  }
+  function inView(el){ return inSight(el) && !(spotOf(el).cut && !spotOf(el).cut.free); }
   function findDoors(){
     veils = new Map();
+    cutters = new Map(); fixedIn = new Map();
     doors = [];
     var known = new Map();
     Array.prototype.forEach.call(document.querySelectorAll(JUMP_MARK_SEL), function(mark){
-      var root = veilOf(mark);
+      var root = veilOf(mark), cut = null;
+      if (!root && cutBy(mark).some(function(c){ return (c.y && !c.freeY) || (c.x && !c.freeX); }) && jumpMarkHasContent(mark) && !mark.closest('[data-align-spacer]') && mark.getClientRects().length && (cut = cutRoot(mark))){
+        var had = known.get(cut.root);
+        if (had && !had.nths) return;
+        // By number: the marks are put on anew after every click.
+        if (had){ had.nths.push(had.list.indexOf(mark)); return; }
+        root = cut.root;
+        known.set(root, cut);
+        cut.cut = true; cut.list = under(root, JUMP_MARK_SEL); cut.nths = [cut.list.indexOf(mark)]; cut.part = cutPart(cut);
+        doors.push(cut);
+        return;
+      }
       if (!root || !jumpMarkHasContent(mark) || (mark === root && onlyFolded(root))) return;
       // What was deleted opens with what took its place.
       if (last && last.gone && root.matches(last.gone)) twins.forEach(function(t){ if (t[1] === root) root = t[0]; });
       if (known.has(root)) return;
-      var part = partFor(root);
-      known.set(root, part);
-      doors.push({ root: root, part: part });
+      var door = { root: root, part: partFor(root) };
+      known.set(root, door);
+      doors.push(door);
     });
   }
   var dots = [];
@@ -8851,12 +9671,13 @@
     if (part.step){
       var arrow = part.forth ? 'ArrowRight' : 'ArrowLeft', was = part.mates.filter(shownNow)[0];
       var key = { kind: 'key', to: null, key: arrow, code: arrow };
-      strike(document.body, key);
+      if (!part.slide) strike(document.body, key);
       if (part.mates.filter(shownNow)[0] !== was){ tell(key); return; }
       el = under(document, 'button,a,[role=button],[onclick]').filter(function(b){
         var says = squash(b.textContent) || b.getAttribute('aria-label') || '';
         return inSight(b) && !b.disabled && ((part.forth ? FORTH : BACK).test(says) || (part.forth ? /next|right/i : /prev|left|back/i).test(b.className + ' ' + b.id));
       })[0];
+      if (!el && part.slide){ strike(document.body, key); tell(key); }
       if (!el) return;
     }
     if (part.hover){ d = describe(el); hover(el); tell({ kind: 'hover', to: d }); }
@@ -8873,8 +9694,9 @@
       tell({ kind: 'value', event: 'change', to: d, value: c.value, checked: c.checked });
     } else {
       d = describe(el);
+      var said = stateKey(el);
       (down ? hold : press)(el);
-      setTimeout(function(){ tell({ kind: 'click', to: d, state: stateOf(el) }); }, 0);
+      setTimeout(function(){ tell({ kind: 'click', to: d, state: stateOf(el), same: stateKey(el) === said }); }, 0);
     }
   }
   function shownNow(el){ veils = new Map(); return inSight(el); }
@@ -8885,8 +9707,12 @@
   function show(el, on){
     quiet(function(){ for (var n = el; n && n !== document.body; n = n.parentElement) if (!on || hides(n)){ if (on) n.setAttribute('data-diff-shown', ''); else n.removeAttribute('data-diff-shown'); } });
   }
+  // A text that is cut is let out as long; a row that only a script moves is moved.
+  function letOut(el, on){ quiet(function(){ el.toggleAttribute('data-diff-uncut', on); }); }
+  var pushed = null;
   function lower(){
-    if (shown){ show(shown.el, false); tell({ kind: 'show', to: shown.to, on: false }); shown = null; }
+    if (shown){ (shown.cut ? letOut : show)(shown.el, false); tell({ kind: 'show', to: shown.to, on: false, cut: shown.cut }); shown = null; }
+    if (pushed){ pushed.box.scrollLeft = pushed.was; pushed = null; }
     var el = raised;
     raised = null;
     if (!el || !el.isConnected) return;
@@ -8897,14 +9723,23 @@
     var door = doors[key], tried = [], left = 14;
     var answer = function(y){ parent.postMessage({ __htmlJump: true, type: 'opened', req: req, y: y }, '*'); };
     if (!door) return answer(null);
+    var stood = null, waits = 20, still3 = 0;
     (function step(){
       veils = new Map();
-      var root = door.root, marks = root.isConnected ? (root.matches(JUMP_MARK_SEL) ? [root] : []).concat(under(root, JUMP_MARK_SEL)).filter(function(m){
+      cutters = new Map(); fixedIn = new Map();
+      var root = door.root;
+      if (door.slide && root.isConnected){ // on its way
+        var now = root.getBoundingClientRect().left;
+        if (stood !== null && Math.abs(now - stood) > 1 && waits--){ stood = now; setTimeout(step, 100); return; }
+        still3 = stood === null ? 0 : still3 + 1;
+        stood = now;
+      }
+      var marks = door.cut ? under(root, JUMP_MARK_SEL).filter(function(m, i){ return m.isConnected && door.nths.indexOf(i) >= 0; }) : root.isConnected ? (root.matches(JUMP_MARK_SEL) ? [root] : []).concat(under(root, JUMP_MARK_SEL)).filter(function(m){
         // The heading of a folded section was in sight all along.
         var head = m.closest('summary');
         return jumpMarkHasContent(m) && !m.closest('[data-diff-hide]') && !(m === root && onlyFolded(root)) && !(head && head.parentElement === root);
       }) : [];
-      var sights = marks.filter(inSight), seen = sights[back ? sights.length - 1 : 0], still = marks.map(veilOf).filter(Boolean)[0];
+      var sights = marks.filter(door.cut ? inView : inSight), seen = sights[back ? sights.length - 1 : 0], still = door.cut ? (seen ? null : root) : marks.map(veilOf).filter(Boolean)[0];
       if (seen){
         // Let the two sides line up before saying where it is.
         setTimeout(function(){
@@ -8912,16 +9747,27 @@
           if (root.matches('dialog,[popover]')) raised = root;
           within = root;
           tell({ kind: 'here', to: describe(root) });
-          answer(el.getBoundingClientRect().top + window.scrollY);
-        }, 350);
+          aim = seen.isConnected && seen.getClientRects().length ? seen : root;
+          cutters = new Map(); fixedIn = new Map();
+          bring(aim);
+          setTimeout(function(){ arrived(req, aim, el); }, 60);
+        }, door.slide ? 100 : 350);
         return;
       }
-      var part = still ? partFor(still) : null;
+      var part = still ? (door.cut ? cutPart(door) : partFor(still)) : null;
       // The same part is not pressed twice, or a toggle would close again; steps are walked. One
       // that is still shut after two looks may answer to the button going down.
       var times = part && !part.step ? tried.filter(function(el){ return el === part.el; }).length : 0;
       if (part){ tried.push(part.el); if (!times || times === 2) operate(part, times === 2); }
-      if (still && !shown && (!part || (left < 9 && !part.step) || left < 3)){
+      if (door.slide && !pushed && (!part || still3 > 3)){
+        pushed = { box: door.slide, was: door.slide.scrollLeft };
+        door.slide.scrollLeft += root.getBoundingClientRect().left - areaOf(door.slide).left;
+      } else if (door.cut && !door.slide && still && !shown && (!part || left < 11)){
+        shown = { el: root, to: describe(root), cut: true };
+        tell({ kind: 'show', to: shown.to, on: true, cut: true });
+        letOut(root, true);
+        moved = true;
+      } else if (!door.cut && still && !shown && (!part || (left < 9 && !part.step) || left < 3)){
         shown = { el: root, to: describe(root) };
         tell({ kind: 'show', to: shown.to, on: true });
         show(still, true);
@@ -8964,6 +9810,7 @@
   window.addEventListener('resize', function(){
     paint.place();
     if (window.innerWidth !== wide){ wide = window.innerWidth; settleSoon(); }
+    else setTimeout(resized, 0); // after what the page does about it
   });
   document.addEventListener('scroll', function(e){ if (e.target !== document) paint.place(); }, { capture: true, passive: true });
   ['mouseover', 'focusin'].forEach(function(t){ document.addEventListener(t, function(e){ paint.tell(e.composedPath()[0]); }, true); });
@@ -8995,6 +9842,7 @@ html:not([data-diff-side]) [data-diff-whole=""]{ white-space:nowrap; }
 [data-diff-br]::before{ content:"\\21B5"; padding:0 .15em; font-size:.85em; }
 [data-diff-unseen]::before{ content:attr(data-diff-unseen); padding:0 .15em; font-size:.85em; unicode-bidi:isolate; direction:ltr; }
 [data-diff-shown]{ display:block !important; visibility:visible !important; opacity:1 !important; max-height:none !important; }
+[data-diff-uncut]{ height:auto !important; max-height:none !important; -webkit-line-clamp:none !important; white-space:normal !important; text-overflow:clip !important; overflow:visible !important; overflow-wrap:anywhere !important; }
 tr[data-diff-shown]{ display:table-row !important; }
 :is(td,th)[data-diff-shown]{ display:table-cell !important; }
 li[data-diff-shown]{ display:list-item !important; }
@@ -9390,12 +10238,32 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
     const AUTO_SAVE_KEY = 'diffToolAutoSave';
     let autoSaveTimer = null;
 
+    // The language that came with a text (a file, a link) goes with it. Nobody chose it for what is pasted
+    // there next, and it decides how that is drawn (see isListing).
+    let langCame = null; // { of: the texts it came with, was: what the select said until then }
+    function setLanguage(lang, cameWith) {
+      const select = document.getElementById('langSelect');
+      langCame = cameWith === undefined ? null : { of: cameWith, was: langCame ? langCame.was : select.value };
+      select.value = lang;
+      monaco.editor.setModelLanguage(beforeModel, lang);
+      monaco.editor.setModelLanguage(afterModel, lang);
+    }
+    const bothTexts = () => beforeModel.getValue() + '\n' + afterModel.getValue();
+    function dropStaleLanguage() {
+      if (!langCame) return;
+      // Edited, it is still that text; pasted over, no line of it is left. (A bracket by itself tells nothing.)
+      const lines = (t) => t.split(/\r\n?|\n/).map((line) => line.trim()).filter(Boolean), came = lines(langCame.of);
+      const telling = came.filter((line) => (line.match(/[\p{L}\p{N}]/gu) || []).length > 3), now = new Set(lines(bothTexts()));
+      if (!(telling.length ? telling : came).some((line) => now.has(line))) setLanguage(langCame.was);
+    }
+
     function saveAutoSave() {
       try {
         sessionStorage.setItem(AUTO_SAVE_KEY, JSON.stringify({
           b: beforeModel.getValue(),
           a: afterModel.getValue(),
           l: document.getElementById('langSelect').value,
+          lw: langCame ? langCame.was : undefined,
           m: isRichDiffView,
           vm: richViewMode
         }));
@@ -9452,11 +10320,8 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       try {
         const d = JSON.parse(raw);
         quietly(() => { beforeModel.setValue(d.b || ''); afterModel.setValue(d.a || ''); });
-        if (d.l) {
-          document.getElementById('langSelect').value = d.l;
-          monaco.editor.setModelLanguage(beforeModel, d.l);
-          monaco.editor.setModelLanguage(afterModel, d.l);
-        }
+        if (d.l) setLanguage(d.l);
+        if (d.l && d.lw) langCame = { of: bothTexts(), was: d.lw };
         if (d.m) {
           // An old payload with no vm is treated as 'html' if the restored language is html,
           // otherwise as 'markdown'.
@@ -9469,10 +10334,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
     function fillEditors(b, a, lang) {
       cancelViewSoon();
       quietly(() => { beforeModel.setValue(b); afterModel.setValue(a); });
-      if (!lang) return;
-      document.getElementById('langSelect').value = lang;
-      monaco.editor.setModelLanguage(beforeModel, lang);
-      monaco.editor.setModelLanguage(afterModel, lang);
+      if (lang) setLanguage(lang, bothTexts()); else dropStaleLanguage();
     }
     const closeView = () => { cancelViewSoon(); if (isRichDiffView) richView.close(); else richView.cancel(); };
     // What Clear, or another link in the same tab, takes away; 「元に戻す」 puts it back.
@@ -9630,7 +10492,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         occurrencesHighlight: false,
         selectionHighlight: false,
         // A sign without a width gets a frame, or a line that differs by it alone would look the same. Not the spaces people type, nor what an emoji is made of.
-        unicodeHighlight: { ambiguousCharacters: false, invisibleCharacters: true, allowedCharacters: { '\u3000': true, '\u00a0': true, '\u202f': true, '\u200d': true, '\ufe0e': true, '\ufe0f': true } },
+        unicodeHighlight: { ambiguousCharacters: false, invisibleCharacters: true, allowedCharacters: Object.fromEntries(Array.from('\u3000\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u202f\u205f\u200d\ufe0e\ufe0f', (c) => [c, true])) },
         smoothScrolling: true,
         cursorSmoothCaretAnimation: 'on',
       };
@@ -9817,7 +10679,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       }, 100);
 
       document.getElementById('langSelect').addEventListener('change', (e) => {
-        const lang = e.target.value; monaco.editor.setModelLanguage(beforeModel, lang); monaco.editor.setModelLanguage(afterModel, lang);
+        setLanguage(e.target.value);
         saveAutoSave();
         if (richViewMode === 'markdown') richView.openMarkdown(); // the language says how the text is read
       });
@@ -9942,16 +10804,23 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       // loading -- converges here. Advancing the generation number lets a reply from a stale
       // generation (e.g. another trigger fired partway through the previous cycle) be safely
       // ignored.
+      // screen: the page in one of them grows with its frame. Both are made as high as the view, for the
+      // panes to see what their pages are like there (see "As high as the screen" in ANCHOR_SCRIPT). The
+      // line between them keeps its height, so the reader stays where they are.
+      let htmlScreen = false, htmlScreenSent = false;
       function requestHtmlRealign() {
         if (!htmlSplitActive) return;
+        const view = htmlSplitContainer.clientHeight;
+        htmlScreenSent = htmlScreen;
+        if (htmlScreen) htmlDiffFrameLeft.style.height = htmlDiffFrameRight.style.height = view + 'px';
         htmlAlignSeq += 1;
         htmlAlignLevel = htmlSyncMaxDepth;
         htmlAlignMeasured = { left: null, right: null };
         htmlAlignTotals = null;
         htmlAlignPositions = null;
         htmlAlignRows = { left: null, right: null };
-        postToHtmlFrame(htmlDiffFrameLeft, { type: 'rows', seq: htmlAlignSeq });
-        postToHtmlFrame(htmlDiffFrameRight, { type: 'rows', seq: htmlAlignSeq });
+        postToHtmlFrame(htmlDiffFrameLeft, { type: 'rows', seq: htmlAlignSeq, view, screen: htmlScreen });
+        postToHtmlFrame(htmlDiffFrameRight, { type: 'rows', seq: htmlAlignSeq, view, screen: htmlScreen });
       }
 
       // Remeasure just one stage's worth (the current htmlAlignLevel). A deep flow's container
@@ -9999,6 +10868,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       // with it), but the state and the iframe height overrides are explicitly reset anyway.
       function resetHtmlAlignState() {
         htmlSplitActive = false;
+        htmlScreen = false;
         htmlAlignSeq += 1; // invalidate every reply from the cycle in progress
         htmlAlignMeasured = null;
         htmlAlignRows = null;
@@ -10063,7 +10933,8 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
           lookAt(side === 'left' ? htmlDiffFrameLeft : htmlDiffFrameRight, data);
           return;
         }
-        if (data.type === 'settled') {
+        if (data.type === 'screen') htmlScreen = true;
+        if (data.type === 'settled' || data.type === 'screen') {
           // A notification that the height inside the iframe changed on its own, e.g. an image
           // finished lazy loading. Advance the generation and remeasure both sides.
           scheduleHtmlRealign();
@@ -10164,6 +11035,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         htmlDiffFrameLeft.style.height = h;
         htmlDiffFrameRight.style.height = h;
         htmlSplitDivider.style.height = h;
+        if (htmlScreenSent) htmlScreen = htmlScreenSent = false;
         htmlLastAlignWidth = htmlSplitContainer.clientWidth;
       }
 
@@ -10175,6 +11047,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       htmlDiffFrameRight.addEventListener('load', () => scheduleHtmlRealign());
       [htmlDiffFrame, htmlDiffFrameLeft, htmlDiffFrameRight].forEach((f) => f.addEventListener('load', () => {
         if (!f.hasAttribute('srcdoc')) return;
+        wentAway(f);
         f.dataset.ready = '1';
         scheduleNoDiff();
       }));
@@ -10285,13 +11158,49 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
 
       // The three documents the panes are given. A pair where either side runs scripts is
       // compared after it has run (see "Pages that run scripts").
-      async function renderHtmlDiffDocument(bText, aText) {
-        [bText, aText] = [bText, aText].map((text) => {
-          if (!/data-(diff|sync-|align-spacer)/i.test(text)) return text;
-          const doc = new DOMParser().parseFromString(text, 'text/html');
-          dropOwnNames(doc);
-          return (doc.doctype ? new XMLSerializer().serializeToString(doc.doctype) + '\n' : '') + doc.documentElement.outerHTML;
+      // Written for a tab of its own, a page may say things that would undo the pane: take no style and no
+      // script but mine, be another page in a moment, let nobody look into this part. (And it may carry
+      // names of ours.)
+      const UNTAMED = /data-(?:diff|sync-|align-spacer)|http-equiv\s*=\s*["']?\s*(?:refresh|content-security-policy)|shadowrootmode\s*=\s*["']?\s*closed/i;
+      function tame(text) {
+        const doc = new DOMParser().parseFromString(text, 'text/html');
+        dropOwnNames(doc);
+        doc.querySelectorAll('meta[http-equiv]').forEach((meta) => {
+          const says = meta.getAttribute('http-equiv').trim().toLowerCase();
+          if (says === 'refresh') meta.removeAttribute('http-equiv');
+          if (says === 'content-security-policy') meta.setAttribute('content', openPolicy(meta.getAttribute('content') || ''));
         });
+        (function open(root) {
+          root.querySelectorAll('template').forEach((t) => {
+            if (/^\s*closed\s*$/i.test(t.getAttribute('shadowrootmode') || '')) t.setAttribute('shadowrootmode', 'open');
+            open(t.content);
+          });
+        })(doc);
+        return (doc.doctype ? new XMLSerializer().serializeToString(doc.doctype) + '\n' : '') + doc.documentElement.outerHTML;
+      }
+      // The policy of a page, with the tool's own style sheet and script let in. What it forbids its own
+      // scripts stays forbidden.
+      const TOOL_NONCE = 'richdiff';
+      function openPolicy(policy) {
+        const rules = new Map(); // of two with one name the first counts
+        policy.split(';').forEach((rule) => {
+          const [name, ...from] = rule.trim().split(/\s+/);
+          if (name && !rules.has(name.toLowerCase())) rules.set(name.toLowerCase(), from);
+        });
+        ['require-trusted-types-for', 'trusted-types'].forEach((name) => rules.delete(name));
+        const named = (w) => /^'(?:nonce|sha\d+)-/i.test(w), says = (list, word) => list.some((w) => w.toLowerCase() === word);
+        const letIn = (kind, parts, change) => {
+          if (!rules.has(kind) && rules.has('default-src')) rules.set(kind, rules.get('default-src'));
+          [kind, ...parts].forEach((name) => { if (rules.has(name)) rules.set(name, change(rules.get(name).filter((w) => w.toLowerCase() !== "'none'"))); });
+        };
+        letIn('style-src', ['style-src-elem', 'style-src-attr'], (list) => list.filter((w) => !named(w)).concat("'unsafe-inline'"));
+        // ('unsafe-inline' lets ours in already, and a nonce beside it would shut the page's own out.)
+        letIn('script-src', ['script-src-elem'], (list) => (says(list, "'unsafe-inline'") && !list.some(named) && !says(list, "'strict-dynamic'") ? list : list.concat("'nonce-" + TOOL_NONCE + "'")));
+        return Array.from(rules, ([name, from]) => [name, ...from].join(' ')).join('; ');
+      }
+
+      async function renderHtmlDiffDocument(bText, aText) {
+        if (UNTAMED.test(bText) || UNTAMED.test(aText)) [bText, aText] = [tame(bText), tame(aText)];
         if (!RUNS_SCRIPTS.test(bText) && !RUNS_SCRIPTS.test(aText)) return diffHtmlTexts(bText, aText);
         const before = livePage(bText), after = livePage(aText);
         return { live: true, single: after, left: before, right: after, maxFlowDepth: 0, texts: { before: bText, after: aText } };
@@ -10750,6 +11659,8 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         navScript.textContent = ANCHOR_SCRIPT;
         // Marks this script as the tool's own: withoutDocumentScripts keeps it.
         navScript.setAttribute('data-diff-tool', '');
+        navScript.setAttribute('data-diff-pane', PANE_KEY);
+        navScript.setAttribute('nonce', TOOL_NONCE);
 
         const bodyClose = '</' + 'body>';
         const written = () => {
@@ -10804,12 +11715,21 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       // it shows, the same round is made again. Pages without scripts need none of this: their
       // panes are given the marked document directly.
       const RUNS_SCRIPTS = /<script[\s>]|<[^>]+\son[a-z]+\s*=/i;
+      // Only the script the tool puts into a page knows this (see NAME in ANCHOR_SCRIPT).
+      const PANE_KEY = Array.from(crypto.getRandomValues(new Uint32Array(3)), (n) => n.toString(36)).join('');
+      // A page that runs is told apart from the one that stood in its pane before: what that one still says
+      // as it goes may come late, and then the browser no longer knows who sent it.
+      let paneTurn = 0;
+      const paneName = (side) => PANE_KEY + ' ' + side + paneTurn;
+      const named = (html, side) => html.replace('data-diff-pane="' + PANE_KEY + ' -"', 'data-diff-pane="' + paneName(side) + '"');
       const LIVE_WAIT_MS = 10000; // a page that has not reported by then is shown with its scripts taken out
 
       function livePage(html) {
         const doc = new DOMParser().parseFromString(html, 'text/html');
         const s = doc.createElement('script');
         s.setAttribute('data-diff-tool', 'live');
+        s.setAttribute('data-diff-pane', PANE_KEY + ' -'); // its name: see paneName
+        s.setAttribute('nonce', TOOL_NONCE);
         s.textContent = ANCHOR_SCRIPT;
         doc.head.prepend(s); // before anything of the page's own
         return (doc.doctype ? new XMLSerializer().serializeToString(doc.doctype) + '\n' : '') + doc.documentElement.outerHTML;
@@ -10829,6 +11749,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         unseenPane.style.cssText = 'position:fixed;left:0;top:0;border:0;opacity:0;pointer-events:none;z-index:-1;width:'
           + (htmlDiffFrame.clientWidth || 1200) + 'px;height:' + (htmlDiffFrame.clientHeight || 800) + 'px;';
         unseenPane.srcdoc = html;
+        unseenPane.addEventListener('load', (e) => wentAway(e.target));
         document.body.appendChild(unseenPane);
       }
       const htmlPanes = () => (htmlSplitActive ? { before: htmlDiffFrameLeft, after: htmlDiffFrameRight } : { before: unseenPane, after: htmlDiffFrame });
@@ -10839,18 +11760,43 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         docs.states = {};
         docs.turn = (docs.turn || 0) + 1;
         clearTimeout(docs.timer);
-        docs.timer = setTimeout(async () => {
-          if (docs !== htmlDiffedDocs || (docs.states.before && docs.states.after)) return;
-          try {
-            const out = await diffHtmlTexts(docs.texts.before, docs.texts.after);
-            if (docs !== htmlDiffedDocs || (docs.states.before && docs.states.after)) return;
-            ['single', 'left', 'right'].forEach((k) => { out[k] = withoutDocumentScripts(out[k]); });
-            out.of = docs.of;
-            htmlDiffedDocs = out;
-            htmlSyncMaxDepth = out.maxFlowDepth || 0;
+        docs.timer = setTimeout(() => showWithoutScripts(docs, () => !(docs.states.before && docs.states.after)), LIVE_WAIT_MS);
+      }
+      async function showWithoutScripts(docs, wanted) {
+        const still = () => docs === htmlDiffedDocs && wanted();
+        if (!still()) return;
+        try {
+          const out = await diffHtmlTexts(docs.texts.before, docs.texts.after);
+          if (!still()) return;
+          ['single', 'left', 'right'].forEach((k) => { out[k] = withoutDocumentScripts(out[k]); });
+          out.of = docs.of;
+          htmlDiffedDocs = out;
+          htmlSyncMaxDepth = out.maxFlowDepth || 0;
+          renderHtmlView();
+        } catch (err) { console.error('HTML View Render Error:', err); }
+      }
+      // A script can send its page elsewhere (location.href = 'detail.html'). That page is not here, and would
+      // stand in the pane unmarked. Sent off by something the reader pressed, the document is put back. One
+      // that leaves by itself (a page that asks for a login, say) would do so again: it is shown without its
+      // scripts. The page tells when it goes (see ANCHOR_SCRIPT); what has come in its place does not.
+      const left = {}; // side -> how its page went, until it is back
+      window.addEventListener('message', (e) => {
+        const says = e.data && e.data.__htmlPane, side = says && ['before', 'after'].find((k) => e.data.of === paneName(k));
+        if (!side) return;
+        if (says === 'left') left[side] = e.data.asked ? 'asked' : 'alone'; else delete left[side];
+      });
+      function wentAway(pane) {
+        setTimeout(() => { // (a page that loaded itself anew says that it is here, and may be heard only after its load)
+          const docs = htmlDiffedDocs, panes = htmlPanes(), how = left[pane === panes.before ? 'before' : pane === panes.after ? 'after' : ''];
+          if (!how || !docs || !docs.live || richViewMode !== 'html') return;
+          if (how === 'asked') {
             renderHtmlView();
-          } catch (err) { console.error('HTML View Render Error:', err); }
-        }, LIVE_WAIT_MS);
+            showToast('別のページへ移る操作なので、元の文書に戻しました。', { ms: 5000 });
+          } else {
+            showWithoutScripts(docs, () => true);
+            showToast('別のページへ自動で移る文書なので、プログラムを止めて表示しています。', { ms: 8000 });
+          }
+        }, 150);
       }
       async function compareLive(docs) {
         const { before, after } = docs.states;
@@ -11294,9 +12240,19 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         });
       }
 
+      // A box of its own height, brought in as HTML, that scrolls or cuts: here all it holds shows.
+      // (From the inside out: with one open, the box around it may have to follow. What is lower than a line
+      // is there to hide something, or a bar.)
+      function openMdBoxes() {
+        const boxes = Array.from(richDiffViewer.querySelectorAll('[style*="overflow"][style*="height"]')).reverse();
+        boxes.forEach((box) => box.removeAttribute('data-md-open'));
+        boxes.forEach((box) => { if (box.clientHeight > 12 && box.scrollHeight > box.clientHeight + 1 && /auto|scroll|hidden|clip/.test(getComputedStyle(box).overflowY)) box.setAttribute('data-md-open', ''); });
+      }
+
       function alignSplitPanes(leftPane, rightPane, divider) {
         clearAlignSpacers(leftPane);
         clearAlignSpacers(rightPane);
+        openMdBoxes();
 
         // Equalize paired markdown-table row heights, before any block-level measurement
         // below. markdownPanes stamps data-md-row="<n>" on every row both documents have
@@ -11533,7 +12489,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       // display (mdSplitLeftPane is null), or when we're only holding a stale
       // reference already detached by a redraw.
       function realignMdSplit() {
-        if (!mdSplitLeftPane || !mdSplitRightPane) { mdLastAlignWidth = richDiffViewer.clientWidth; drawMdHidden(); return; }
+        if (!mdSplitLeftPane || !mdSplitRightPane) { openMdBoxes(); mdLastAlignWidth = richDiffViewer.clientWidth; drawMdHidden(); return; }
         if (!richDiffViewer.contains(mdSplitLeftPane)) return;
         alignSplitPanes(mdSplitLeftPane, mdSplitRightPane, mdSplitDivider);
         mdLastAlignWidth = richDiffViewer.clientWidth;
@@ -12330,7 +13286,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       function mdScrollTopFor(target) {
         const delta = target.getBoundingClientRect().top - richDiffViewer.getBoundingClientRect().top;
         const max = Math.max(0, richDiffViewer.scrollHeight - richDiffViewer.clientHeight);
-        const lead = target.closest('pre') && !target.matches('pre') ? 48 : 0; // the lines before a changed one say where it is
+        const lead = (target.closest('pre') && !target.matches('pre')) || target.matches('ins[data-diff], del[data-diff]') ? 48 : 0; // the lines before a changed one say where it is
         return Math.max(0, Math.min(max, richDiffViewer.scrollTop + delta - MD_TOC_JUMP_MARGIN - lead));
       }
       function mdScrollTo(target, smooth) {
@@ -12405,7 +13361,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       richDiffViewer.addEventListener('auxclick', (e) => { if (e.button === 1) onMdLink(e); });
       window.addEventListener('message', (e) => { // from a pane: see ANCHOR_SCRIPT
         const href = e.data && e.data.__htmlLink;
-        if (typeof href !== 'string' || !fromPane(e)) return;
+        if (typeof href !== 'string' || !fromPane(e) || !String(e.data.of).startsWith(PANE_KEY)) return; // a script of the page cannot ask for one
         let url;
         try { url = new URL(href); } catch (err) { return; }
         if (url.protocol === 'http:' || url.protocol === 'https:') openOutside(url);
@@ -12444,16 +13400,41 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         return null;
       }
 
+      function mdFollows(a, b) { // nothing stands between the two
+        const seen = (n) => { while (n && (n.nodeType === 8 || (n.nodeType === 3 && !/\S/.test(n.data)) || (n.nodeType === 1 && n.hasAttribute('data-align-spacer')))) n = n.nextSibling; return n; };
+        let next = null;
+        for (let n = a; n && n !== richDiffViewer && !n.classList.contains('md-split-pane') && !(next = seen(n.nextSibling)); n = n.parentNode);
+        while (next && next !== b && next.nodeType === 1 && next.contains(b)) next = seen(next.firstChild);
+        return next === b;
+      }
+
       function mdDiffStops() {
         if (!isRichDiffView || richViewMode !== 'markdown') return [];
-        const units = [];
-        const seen = new Set();
-        const marks = Array.from(richDiffViewer.querySelectorAll(MD_CHANGED)).filter(mdMarkHasContent), told = marks.filter((m) => m.getAttribute('data-diff-moved') !== 'nth');
+        const high = richDiffViewer.clientHeight, near = high * .6; // what is seen together is one stop
+        const units = new Map(), stops = [], topOf = (el) => el.getClientRects()[0].top;
+        const marks = Array.from(richDiffViewer.querySelectorAll(MD_CHANGED)).filter((m) => m.getClientRects().length && mdMarkHasContent(m)), told = marks.filter((m) => m.getAttribute('data-diff-moved') !== 'nth');
         (told.length ? told : marks).forEach((mark) => { // a number that only counted on is passed
           const unit = mdStopUnitOf(mark);
-          if (!unit || seen.has(unit)) return;
-          seen.add(unit);
-          units.push(unit);
+          if (!unit || !unit.getClientRects().length) return;
+          if (!units.has(unit)) units.set(unit, []);
+          units.get(unit).push(mark);
+        });
+        let run = null;
+        const said = (el) => el.textContent.replace(/\s+/g, '').length;
+        units.forEach((marks, el) => {
+          const top = topOf(el), pre = el.closest('pre'), block = pre && pre.closest('[data-sync-index]'), code = block ? block.dataset.syncIndex : null;
+          // Blocks that came or went (or are all new words) one right after the other are one change: a stop for
+          // each screenful of it.
+          const whole = code === null && (marks[0].hasAttribute('data-diff-block') || said(el) === marks.reduce((n, m) => n + (m.parentElement.closest(MD_CHANGED) ? 0 : said(m)), 0)), on = whole && run && mdFollows(run.el, el), held = on && top - run.top < near;
+          let last = held ? run.top : null;
+          run = whole ? { el, top: held ? run.top : top } : null;
+          // A change far below the top of its block is a place of its own.
+          marks.map((mark) => ({ mark, top: topOf(mark) })).sort((a, b) => a.top - b.top).forEach((m) => {
+            if (last !== null && m.top - last < near) return;
+            const inner = last !== null || m.top - top >= near;
+            last = inner ? m.top : top;
+            stops.push({ el: inner ? m.mark : el, top: last, code, more: inner || !!on });
+          });
         });
         // Sort by vertical position on screen. DOM order is left pane -> right pane, so
         // using it as-is would not give document order.
@@ -12461,13 +13442,13 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         // the same change appears in both panes (deletion on the left, addition on the
         // right), but since heights are aligned they always land at the same position --
         // jumping to either gives the same result, so there is no need to stop twice.
+        // (Further down in the same change the lines of the two do not break at the same places.)
         const kept = [];
-        units
-          .map((el) => { const pre = el.closest('pre'), block = pre && pre.closest('[data-sync-index]'); return { el, top: el.getBoundingClientRect().top, code: block ? block.dataset.syncIndex : null }; })
+        stops
           .sort((a, b) => a.top - b.top)
           .forEach((u) => {
             const last = kept[kept.length - 1];
-            if (last && u.top - last.top < (last.code !== null && last.code === u.code ? MD_STOP_CODE_GAP : 4)) return;
+            if (last && u.top - last.top < (last.code !== null && last.code === u.code ? MD_STOP_CODE_GAP : u.more ? high * .3 : 4)) return;
             kept.push(u);
           });
         return kept.map((u) => u.el);
@@ -12480,6 +13461,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       // explicitly.
       let mdJumpLast = null;
       let mdJumpLastScroll = -1;
+      let mdJumpDir = '';
 
       function mdJumpToDiff(dir) {
         const stops = mdDiffStops();
@@ -12497,6 +13479,8 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         // through to re-locating by position.
         const parked = last >= 0 && Math.abs(richDiffViewer.scrollTop - mdJumpLastScroll) < 2;
         let target;
+        if (dir !== mdJumpDir) mdJumpShown = new Set(); // and the way back through it, too
+        mdJumpDir = dir;
         if (parked && mdShowAside(mdJumpLast)) return; // first the rest of the row we are at
 
         if (parked) {
@@ -12624,24 +13608,31 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
           window.addEventListener('message', onMsg);
           timer = setTimeout(done, 800);
           frames.forEach((f) => {
-            try { f.contentWindow.postMessage({ __htmlJump: true, type: 'stops', req }, '*'); } catch (err) {}
+            try { f.contentWindow.postMessage({ __htmlJump: true, type: 'stops', req, view: htmlSplitContainer.clientHeight }, '*'); } catch (err) {}
           });
         });
       }
 
       // Merge per-pane y lists into one sorted list, collapsing stops within 4px. In split
       // view the same change shows in both panes at the same height (they are height-aligned),
-      // so it must count once.
+      // so it must count once. (Further down in the same change the lines of the two do not break at the
+      // same places: near is the same there.) What a box cuts off stands at the edge of it, close
+      // together: each of those counts.
       function htmlJumpMerge(lists) {
-        const all = [].concat(...lists).sort((a, b) => a - b);
-        return all.filter((y, i) => i === 0 || Math.abs(y - all[i - 1]) >= 4);
+        const all = [].concat(...lists).sort((a, b) => a.y - b.y), kept = [];
+        all.forEach((s) => {
+          const last = kept[kept.length - 1];
+          if (!s.cut && !(last && s.y - last.y < (s.more && s.at.frame !== last.at.frame ? htmlSplitContainer.clientHeight * .3 : 4))) kept.push(s);
+        });
+        return kept.concat(all.filter((s) => s.cut));
       }
 
       // A change inside a closed tab, section or dialog has no place on screen yet. The pane says
       // what would open it (see findDoors in ANCHOR_SCRIPT) and where that comes among the other
       // stops; have it opened, on both sides, and find out where the change is then. null when it
       // stayed shut.
-      function htmlOpenDoor(door, dir) {
+      // The same for one that a box of its own keeps out of view: 'bring' instead of 'open'.
+      function htmlOpenDoor(door, dir, type = 'open') {
         const req = ++htmlJumpReq;
         return new Promise((resolve) => {
           const done = (d) => { window.removeEventListener('message', onMsg); clearTimeout(timer); resolve(d); };
@@ -12651,7 +13642,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
           };
           const timer = setTimeout(() => done(null), 2500);
           window.addEventListener('message', onMsg);
-          door.frame.contentWindow.postMessage({ __htmlJump: true, type: 'open', key: door.key, back: dir !== 'next', req }, '*');
+          door.frame.contentWindow.postMessage({ __htmlJump: true, type, key: door.key, back: dir !== 'next', req }, '*');
         });
       }
 
@@ -12661,47 +13652,49 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       // scroll area's, `pos` is the current scroll position.
       let htmlJumpDoor = null;        // { frame, y } of the part the last jump opened, while in it
       async function htmlJumpStep(frames, offOf, posOf, dir) {
+        const exact = (s) => s.door || s.cut;
         const from = (list, y, slack) => dir === 'next'
-          ? list.filter((s) => s.y > y + (s.door ? 1e-7 : slack)).sort((a, b) => a.y - b.y)[0]
-          : list.filter((s) => s.y < y - (s.door ? 1e-7 : slack)).sort((a, b) => a.y - b.y).pop();
-        const marks = (got, keep) => htmlJumpMerge(frames.filter((f) => got.has(f)).map((f) => {
-          const r = got.get(f);
-          return r.stops.filter((y, i) => keep(r.inside[i])).map((y) => y + offOf(f));
-        })).map((y) => ({ y }));
+          ? list.filter((s) => s.y > y + (exact(s) ? 1e-7 : slack)).sort((a, b) => a.y - b.y)[0]
+          : list.filter((s) => s.y < y - (exact(s) ? 1e-7 : slack)).sort((a, b) => a.y - b.y).pop();
+        const marks = (got, keep) => htmlJumpMerge(frames.filter((f) => got.has(f)).map((f) =>
+          got.get(f).stops.map((s, i) => ({ y: s.y + offOf(f), cut: s.cut, boxed: s.boxed, more: s.more, inside: s.inside, at: { frame: f, key: i } })).filter((s) => keep(s.inside))));
         let got = await htmlJumpCollect(frames);
         if (!got.size) return null;
         // Unmoved since the last jump: go on from that stop, wherever on screen it ended up.
         const parked = htmlJumpLastY !== null && Math.abs(posOf(got) - htmlJumpLastScroll) < 2;
         const door = parked ? htmlJumpDoor : null;
         let stop = door ? from(marks(got, (inside) => inside), htmlJumpLastY, 4) : null;
-        if (!stop) {
-          // On from here: what the jump had laid over the page goes away again first.
-          if (Array.from(got.values()).some((r) => r.open)) {
-            frames.forEach((f) => f.contentWindow.postMessage({ __htmlJump: true, type: 'leave' }, '*'));
-            await new Promise((resolve) => setTimeout(resolve, 300));
-            got = await htmlJumpCollect(frames);
-          }
+        const further = () => {
           const doors = [].concat(...frames.filter((f) => got.has(f)).map((f) => got.get(f).doors.map((d) => ({ y: d.y + offOf(f), door: { frame: f, key: d.key } }))));
           // What the other side has beside a change in there was seen along with it.
           const seen = door ? marks(got, (inside) => inside) : [];
           const all = marks(got, (inside) => !door || !inside).filter((s) => !seen.some((o) => Math.abs(o.y - s.y) < 4)).concat(doors);
-          if (door) {
-            const r = got.get(door.frame);
-            stop = from(all, r && r.door !== null ? r.door + offOf(door.frame) : door.y, 0);
-          } else {
-            // Otherwise from the line MD_TOC_JUMP_MARGIN below the top, where a target lands.
-            stop = parked ? from(all, htmlJumpLastY, 4) : from(all, posOf(got) + MD_TOC_JUMP_MARGIN, 2);
+          const r = door && got.get(door.frame);
+          if (door) return from(all, r && r.door !== null ? r.door + offOf(door.frame) : door.y, 0);
+          // Otherwise from the line MD_TOC_JUMP_MARGIN below the top, where a target lands.
+          return parked ? from(all, htmlJumpLastY, 4) : from(all, posOf(got) + MD_TOC_JUMP_MARGIN, 2);
+        };
+        if (!stop) {
+          stop = further();
+          // On from here, if there is somewhere to go: what the jump had laid over the page goes away again first.
+          if (stop && Array.from(got.values()).some((r) => r.open)) {
+            frames.forEach((f) => f.contentWindow.postMessage({ __htmlJump: true, type: 'leave' }, '*'));
+            await new Promise((resolve) => setTimeout(resolve, 300));
+            got = await htmlJumpCollect(frames);
+            stop = further();
           }
         }
         if (!stop) return null;
-        let y = stop.y;
-        if (stop.door) {
-          const d = await htmlOpenDoor(stop.door, dir);
-          if (d) y = d.y + offOf(stop.door.frame);
-          htmlJumpDoor = { frame: stop.door.frame, y: stop.y };
-        } else if (!door || !marks(got, (inside) => inside).some((s) => s.y === y)) htmlJumpDoor = null;
+        let y = stop.y, top = y;
+        const to = stop.door || (stop.boxed ? stop.at : null);
+        if (to) {
+          const d = await htmlOpenDoor(to, dir, stop.door ? 'open' : 'bring');
+          if (d) { y = d.y + offOf(to.frame); top = d.top + offOf(to.frame); }
+        }
+        if (stop.door) htmlJumpDoor = { frame: stop.door.frame, y: stop.y };
+        else if (!door || !stop.inside) htmlJumpDoor = null;
         htmlJumpLastY = y;
-        return y;
+        return { top, key: to ? undefined : stop.at.key };
       }
 
       // Opening a part takes a moment: presses in quick succession are taken one after another.
@@ -12716,20 +13709,18 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
           // panes each hold only their own side of a change, so both are asked and merged.
           const frames = [htmlDiffFrameLeft, htmlDiffFrameRight];
           const offOf = (f) => f.getBoundingClientRect().top - htmlSplitContainer.getBoundingClientRect().top + htmlSplitContainer.scrollTop;
-          const y = await htmlJumpStep(frames, offOf, () => htmlSplitContainer.scrollTop, dir);
-          if (!htmlSplitActive || y === null) return;
+          const to = await htmlJumpStep(frames, offOf, () => htmlSplitContainer.scrollTop, dir);
+          if (!htmlSplitActive || to === null) return;
           const max = Math.max(0, htmlSplitContainer.scrollHeight - htmlSplitContainer.clientHeight);
-          htmlSplitContainer.scrollTop = Math.max(0, Math.min(max, y - MD_TOC_JUMP_MARGIN));
+          htmlSplitContainer.scrollTop = Math.max(0, Math.min(max, to.top - MD_TOC_JUMP_MARGIN));
           htmlJumpLastScroll = htmlSplitContainer.scrollTop;
           return;
         }
         // Inline: the frame scrolls itself, so only it knows the position; the scroll is
-        // done inside it too (ANCHOR_SCRIPT) and we just remember where it should settle.
-        let maxScroll = 0;
-        const y = await htmlJumpStep([htmlDiffFrame], () => 0, (got) => { const r = got.get(htmlDiffFrame); maxScroll = r.maxScroll; return r.scrollY; }, dir);
-        if (htmlSplitActive || y === null) return;
-        htmlJumpLastScroll = Math.max(0, Math.min(maxScroll, y - MD_TOC_JUMP_MARGIN));
-        try { htmlDiffFrame.contentWindow.postMessage({ __htmlJump: true, type: 'scrollTo', y }, '*'); } catch (err) {}
+        // done inside it too (ANCHOR_SCRIPT), which says the next time where that came to rest.
+        const to = await htmlJumpStep([htmlDiffFrame], () => 0, (got) => { const r = got.get(htmlDiffFrame); if (r.landed !== null) htmlJumpLastScroll = r.landed; return r.scrollY; }, dir);
+        if (htmlSplitActive || to === null) return;
+        try { htmlDiffFrame.contentWindow.postMessage({ __htmlJump: true, type: 'scrollTo', y: to.top, key: to.key }, '*'); } catch (err) {}
       }
 
       // Follow the container's scroll and treat the heading currently straddling the
@@ -12965,6 +13956,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
           // Single-column view: both documents in one.
           richDiffViewer.innerHTML = mdDiffedHtml;
           settleMdLook(richDiffViewer);
+          watchImagesForRealign(richDiffViewer);
           scheduleMdRealign(); // for the bars, once there is a layout
           mdResizers.forEach(r => r.style.display = 'flex');
           // Release the split view references. The old leftPane/rightPane get detached
@@ -13029,11 +14021,13 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         scheduleNoDiff();
         const split = !isInlineView;
         dropUnseenPane();
+        paneTurn += 1;
+        delete left.before; delete left.after;
         if (htmlDiffedDocs.live) startLive(htmlDiffedDocs);
 
         if (!split) {
           // Single-column view: pour single into the single #htmlDiffFrame as before
-          htmlDiffFrame.srcdoc = htmlDiffedDocs.single;
+          htmlDiffFrame.srcdoc = named(htmlDiffedDocs.single, 'after');
           htmlDiffFrame.style.display = 'block';
           htmlSplitContainer.classList.remove('visible');
           htmlDiffFrameLeft.removeAttribute('srcdoc');
@@ -13042,15 +14036,15 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
           // iframe height settings all back to their defaults (so no leftover margin or
           // event is left behind).
           resetHtmlAlignState();
-          if (htmlDiffedDocs.live) runUnseen(htmlDiffedDocs.left);
+          if (htmlDiffedDocs.live) runUnseen(named(htmlDiffedDocs.left, 'before'));
         } else {
           // Split view: does not use #htmlDiffFrame, and instead places two dedicated
           // frames (left/right) side by side. sandbox is the same as #htmlDiffFrame --
           // allow-scripts allow-popups only (allow-same-origin is not added).
           htmlDiffFrame.style.display = 'none';
           htmlDiffFrame.removeAttribute('srcdoc');
-          htmlDiffFrameLeft.srcdoc = htmlDiffedDocs.left;
-          htmlDiffFrameRight.srcdoc = htmlDiffedDocs.right;
+          htmlDiffFrameLeft.srcdoc = named(htmlDiffedDocs.left, 'before');
+          htmlDiffFrameRight.srcdoc = named(htmlDiffedDocs.right, 'after');
           htmlSplitContainer.classList.add('visible');
           // Since srcdoc was replaced, 'load' will eventually arrive from both iframes,
           // and each load handler will trigger scheduleHtmlRealign. Here it is enough to
@@ -13191,24 +14185,24 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         } finally { showBusy(-1); }
       }
       async function drawHtmlView() {
-        applyViewInline('html');
         const bText = beforeModel.getValue();
         const aText = afterModel.getValue();
 
-        // Sanity check: only when the AFTER text contains no elements at all (nothing that
-        // can be interpreted as HTML) do we leave the View unopened and keep the Monaco
-        // display. Fragmentary or broken HTML is left as-is and allowed through, since the
-        // browser auto-corrects it.
-        const sanityDoc = new DOMParser().parseFromString(aText, 'text/html');
+        // Sanity check: only when a text contains no elements at all (nothing that can be
+        // interpreted as HTML) do we leave the View unopened and keep the Monaco display.
+        // Fragmentary or broken HTML is left as-is and allowed through, since the browser
+        // auto-corrects it. An AFTER that was emptied is an empty document: all of BEFORE went.
+        const sanityDoc = new DOMParser().parseFromString(aText.trim() ? aText : bText, 'text/html');
         if (!sanityDoc.body || sanityDoc.body.children.length === 0) {
           showToast('⚠️ HTML として解釈できる要素がありません');
           return false;
         }
+        applyViewInline('html');
 
         try {
           // Async because rendering involves a wait. On consecutive clicks, only the last request is reflected.
           const seq = ++htmlRenderSeq;
-          const docs = await renderHtmlDiffDocument(bText, aText);
+          const docs = await renderHtmlDiffDocument(...[bText, aText].map((t) => (t.trim() ? t : '<!DOCTYPE html>')));
           if (seq !== htmlRenderSeq) return;
           // Typed into, pasted or swapped while it was being made: made anew from what is there now.
           if (beforeModel.getValue() !== bText || afterModel.getValue() !== aText) {
@@ -13283,6 +14277,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
           return;
         }
         openedFrom = [diffOrig, diffMod].find((editor) => editor.hasTextFocus()) || null;
+        dropStaleLanguage();
         if (previewModeFor(beforeModel.getValue(), afterModel.getValue()) === 'html') openHtmlView();
         else openMarkdownView();
       }
@@ -13538,7 +14533,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       const showDropZones = () => { clearTimeout(leaveTimer); dropZones.classList.add('show'); };
       const hideDropZones = () => { clearTimeout(leaveTimer); dropZones.classList.remove('show'); Array.from(dropZones.children).forEach((z) => z.classList.remove('over')); };
       window.addEventListener('dragstart', () => { ownDrag = true; }, true);
-      window.addEventListener('dragend', () => { ownDrag = false; }, true);
+      ['dragend', 'pointermove', 'pointerdown'].forEach((type) => window.addEventListener(type, () => { ownDrag = false; }, true)); // no pointer moves while something is dragged
       ['dragenter', 'dragover'].forEach((type) => window.addEventListener(type, (e) => {
         if (!filesDragged(e)) return;
         e.preventDefault(); e.stopPropagation();
@@ -13558,7 +14553,10 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         loadDropped(Array.from(e.dataTransfer.files), sideAt(e.clientX));
       }, true);
       window.addEventListener('message', (e) => {
-        if (e.data && e.data.__htmlDrag === true && fromPane(e)) showDropZones();
+        const says = e.data && e.data.__htmlDrag;
+        if (!says || !fromPane(e)) return;
+        if (says !== true) ownDrag = says === 'own';
+        else if (!ownDrag) showDropZones();
       });
 
       async function loadDropped(files, side) {
@@ -13579,11 +14577,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         const models = { before: beforeModel, after: afterModel };
         read.forEach((r, i) => models[sides[i]].setValue(r.decoded.text)); // an edit like typing, not the tool's own filling
         const lang = langOfName(read[read.length - 1].file.name);
-        if (lang) {
-          document.getElementById('langSelect').value = lang;
-          monaco.editor.setModelLanguage(beforeModel, lang);
-          monaco.editor.setModelLanguage(afterModel, lang);
-        }
+        if (lang) setLanguage(lang, bothTexts()); else dropStaleLanguage();
         updatePlaceholders();
         saveAutoSave();
         if (was.view) togglePreview();
@@ -13628,6 +14622,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       const was = takeState();
       closeView();
       quietly(() => { beforeModel.setValue(''); afterModel.setValue(''); });
+      dropStaleLanguage();
       window.history.replaceState(null, null, window.location.pathname);
       beforeFocused = false; afterFocused = false;
       clearAutoSave();
@@ -13784,9 +14779,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         opt.value = lang; opt.textContent = lang;
         langSelect.appendChild(opt);
       }
-      langSelect.value = lang;
-      monaco.editor.setModelLanguage(beforeModel, lang);
-      monaco.editor.setModelLanguage(afterModel, lang);
+      setLanguage(lang, bothTexts());
 
       if (file.view === 'html' || file.view === 'markdown') {
         // Same as the existing hash restoration, check isRichDiffView to avoid clicking twice.
