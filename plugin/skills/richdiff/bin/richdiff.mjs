@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 
 // --version の出力はここ。値は plugin/build.mjs が plugin.json の version から
 // 書き込むので、手で直さない（行の形も変えない）。
-const VERSION = '1.48.0';
+const VERSION = '1.49.0';
 
 // Node の下限。18 を下回ったら動かさない。
 // 18 と 20 はサポート切れなので --help / README では 22 以上を勧めるが、
