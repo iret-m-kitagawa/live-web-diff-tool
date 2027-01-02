@@ -58,6 +58,17 @@
       --md-split-divider-w: 11px;
     }
     * { box-sizing: border-box; }
+
+    /* ===== Motion ===== */
+    /* Two speeds for everything around the document: what answers a touch, and what moves. */
+    :root { --touch: .12s ease-out; --move: .18s cubic-bezier(.2, .8, .2, 1); }
+    /* A theme goes on in one go: no button may still be fading once the rest has changed. */
+    .still *, .still *::before, .still *::after { transition: none !important; }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; }
+    }
+    :focus-visible:is(button, select) { outline: 2px solid #0a84ff; outline-offset: 1px; }
+
     body, html {
       margin: 0; padding: 0; height: 100vh; width: 100vw;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -80,7 +91,11 @@
        stay), then Copy Diff URL's words, then the title, then the spacing. Preview Rich Diff
        keeps its label throughout -- it is the one button whose icon alone says too little. */
     .toolbar { gap: 12px; }
-    .toolbar .btn, .toolbar-title, .toolbar .theme-select { white-space: nowrap; flex-shrink: 0; }
+    .toolbar .btn, .toolbar-title { white-space: nowrap; flex-shrink: 0; }
+    /* Where it gets tight a file's name gives way first (the list has it in full), then the other choices. */
+    .toolbar-left { min-width: 0; }
+    .toolbar .theme-select { flex-shrink: 1; min-width: 40px; text-overflow: ellipsis; }
+    .toolbar #fileSelect { flex-shrink: 100; min-width: 72px; }
     @media (max-width: 837px) { .toolbar-title { display: none; } }
     @media (max-width: 1072px) {
       #swapBtn .btn-label, .toolbar .view-mode-btn .btn-label, #clearBtn .btn-label { display: none; }
@@ -92,40 +107,47 @@
     @media (max-width: 760px) {
       .toolbar { padding: 0 8px; gap: 6px; }
       .toolbar-left, .toolbar-right { gap: 4px; }
-      #langSelect, #fileSelect, #fontSizeSelect { margin-left: 0 !important; }
-      .toolbar .btn { padding: 2px 6px; }
+      .toolbar .btn { padding: 0 6px; }
     }
+    /* In a pane beside something else: what is left is the file, or the theme, and the buttons. */
+    @media (max-width: 560px) { .toolbar :is(#langSelect, #fontSizeSelect), .served #themeSelect { display: none; } }
     .theme-select {
-      background-color: var(--bg-main); color: var(--text-main); border: 1px solid var(--border-color);
-      padding: 2px 6px; border-radius: 4px; font-size: 11px; cursor: pointer; outline: none;
+      appearance: none; height: 22px; padding: 0 20px 0 8px; border: 1px solid var(--border-color); border-radius: 4px;
+      font-family: inherit; font-size: 11px; color: var(--text-main); cursor: pointer; transition: border-color var(--touch);
+      background: var(--bg-main) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8' fill='none' stroke='%23858e99' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 2.8 4 5.3l2.5-2.5'/%3E%3C/svg%3E") no-repeat right 7px center;
     }
+    .theme-select:hover { border-color: var(--text-muted); }
     .btn {
-      padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: bold;
-      cursor: pointer; display: flex; align-items: center; gap: 4px; transition: all 0.2s;
+      height: 22px; padding: 0 8px; border-radius: 4px; font-family: inherit; font-size: 11px; font-weight: bold;
+      cursor: pointer; display: flex; align-items: center; gap: 4px;
+      transition: background-color var(--touch), color var(--touch), border-color var(--touch), transform var(--touch);
       background-color: transparent; color: var(--text-muted); border: 1px solid var(--border-color);
     }
     .btn:hover { background-color: var(--border-color); color: var(--text-main); }
+    .btn:active { transform: scale(.96); }
     .btn.active { background-color: #0a84ff; color: #ffffff; border-color: #0a84ff; }
     /* Shortcut hint for the Preview button. A custom element rather than title= so it can show
        key caps and appear fast; fixed-positioned so the toolbar's own overflow can never clip
        it, and themed with the same variables as .jump-menu so it follows every theme. */
     .kbd-tip {
-      position: fixed; z-index: 2200; display: none; gap: 3px; align-items: center;
+      position: fixed; z-index: 2200; gap: 3px; align-items: center;
       padding: 3px 5px; background: var(--bg-panel); color: var(--text-main);
       border: 1px solid var(--border-color); border-radius: 6px;
       box-shadow: 0 4px 14px rgba(0, 0, 0, .3); pointer-events: none; user-select: none;
     }
-    .kbd-tip.visible { display: flex; }
+    .kbd-tip.shown { display: flex; }
+    .kbd-tip:not(.shown) { transition: none; } /* gone at once, so that it never lingers over the page */
     .kbd-tip kbd {
       font: 600 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace; min-width: 14px;
       padding: 2px 4px; text-align: center; color: var(--text-muted);
       border: 1px solid var(--border-color); border-bottom-width: 2px; border-radius: 4px;
     }
-    /* Inline / Split is a binary choice, so the adjoining edges are joined to look like one piece. */
-    .view-mode-group { display: flex; }
-    .view-mode-group .view-mode-btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
-    .view-mode-group .view-mode-btn:last-child { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; }
-    .view-mode-group .view-mode-btn.active { z-index: 1; }
+    /* Inline / Split is one control with two equal places; its blue ground slides to the one that is on. */
+    .view-mode-group { position: relative; display: grid; grid-template-columns: 1fr 1fr; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--border-color); }
+    .view-mode-group::before { content: ''; position: absolute; inset: 0 50% 0 0; border-radius: 4px; background-color: #0a84ff; transition: transform var(--move); }
+    .view-mode-group:has(.view-mode-btn:last-child.active)::before { transform: translateX(100%); }
+    .view-mode-group .view-mode-btn { position: relative; justify-content: center; border-color: transparent; }
+    .view-mode-group .view-mode-btn.active { background-color: transparent; border-color: transparent; }
     .clear-btn:hover { background-color: rgba(248, 81, 73, 0.1); color: #ff7b72; border-color: rgba(248, 81, 73, 0.4); }
     .share-btn { background-color: #238636; color: #ffffff; border: 1px solid rgba(240, 246, 252, 0.1); }
     .share-btn:hover { background-color: #2ea043; color: #ffffff; }
@@ -134,7 +156,7 @@
     .toast {
       position: fixed; top: 40px; right: 16px; background-color: var(--text-main); color: var(--bg-main);
       padding: 6px 12px; border-radius: 4px; font-weight: bold; font-size: 12px;
-      opacity: 0; transform: translateY(-10px); transition: all 0.3s; pointer-events: none; z-index: 2000;
+      opacity: 0; transform: translateY(-6px); transition: opacity var(--move), transform var(--move); pointer-events: none; z-index: 2000;
       box-shadow: 0 4px 12px rgba(0,0,0,0.15);
     }
     .toast.show { opacity: 1; transform: translateY(0); }
@@ -144,14 +166,37 @@
     .toast:not(.show) button { visibility: hidden; } /* out of the Tab order with it */
 
     /* Where dragged files go: over everything, only while they are over the page. */
-    #dropZones { position: fixed; inset: 0; z-index: 10000; display: none; gap: 12px; padding: 12px; }
-    #dropZones.show { display: flex; }
-    #dropZones > div { flex: 1; display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: bold;
+    #dropZones { position: fixed; inset: 0; z-index: 10000; gap: 12px; padding: 12px; }
+    #dropZones.shown { display: flex; }
+    #dropZones > div { flex: 1; transition: color var(--touch), border-color var(--touch), opacity var(--touch); display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: bold;
       color: var(--text-muted); background: var(--bg-panel); border: 2px dashed var(--text-muted); border-radius: 8px; opacity: .88; }
     #dropZones > div.over { color: var(--text-main); border-color: #0a84ff; opacity: .96; }
 
+    /* What opens over the page comes up in a moment, and goes the same way. */
+    .settings-panel, .jump-menu, .kbd-tip, #dropZones {
+      display: none; opacity: 0; pointer-events: none;
+      transition: opacity var(--touch), transform var(--touch), display .12s allow-discrete;
+    }
+    .settings-panel, .jump-menu, .kbd-tip { transform: translateY(-4px); }
+    :is(.settings-panel, .jump-menu, .kbd-tip, #dropZones).shown { opacity: 1; transform: none; }
+    :is(.settings-panel, .jump-menu, #dropZones).shown { pointer-events: auto; }
+    @starting-style {
+      :is(.settings-panel, .jump-menu, .kbd-tip, #dropZones).shown { opacity: 0; }
+      :is(.settings-panel, .jump-menu, .kbd-tip).shown { transform: translateY(-4px); }
+    }
+
     /* Nothing in a shown document that is position: fixed may cover the toolbar or the jump buttons. */
     #richDiffViewer { contain: layout; }
+
+    /* Copy Diff URL builds "the URL of the page currently being viewed + its contents". A page
+       opened via the CLI runs on a one-off port, and once the server stops the link's destination
+       disappears. This would hand out URLs the recipient cannot open, so hide it. */
+    .served #shareBtn { display: none; }
+    /* A view is on its way: the code it is made from is not shown before it (see coming). */
+    .coming #diffEditor > *, .coming :is(#changeActions, .jump-controls) { opacity: 0; }
+    /* What gives way to another view lies over it while that one is being drawn (see leave). */
+    .leaving { position: absolute !important; inset: 0 !important; z-index: 40; }
+    :is(#diffEditor, #richDiffViewer, #htmlSplitContainer).leaving { background: var(--bg-main); }
 
     /* ===== Notes over the main area: loading, comparing, could not load ===== */
     .main-note {
@@ -424,6 +469,16 @@
       border-top: none;
     }
 
+    /* ===== From one view to the next (crossOver) ===== */
+    /* The old one stays until the new one is drawn, then gives way to it. What is clicked meanwhile goes
+       to the page itself. The toolbar is not part of it: only what was pressed moves there. */
+    .toolbar { view-transition-name: toolbar; }
+    ::view-transition { pointer-events: none; }
+    ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .14s; }
+    ::view-transition-group(toolbar), ::view-transition-new(toolbar) { animation: none; }
+    ::view-transition-old(toolbar) { display: none; }
+    @media (prefers-reduced-motion: reduce) { ::view-transition-old(root) { display: none; } ::view-transition-new(root) { animation: none; } }
+
     /* ===== HTML View (rich-html-diff engine) ===== */
     .html-diff-frame { display: none; width: 100%; height: 100%; border: none; background-color: #ffffff; }
 
@@ -499,11 +554,12 @@
        self-explanatory: there is nothing to say about how the two relate, because they are
        visibly the same thing. */
     .settings-panel {
-      position: fixed; z-index: 2100; display: none; padding: 8px;
+      position: fixed; z-index: 2100; padding: 8px;
       background: var(--bg-panel); color: var(--text-main);
       border: 1px solid var(--border-color); border-radius: 8px;
       box-shadow: 0 8px 28px rgba(0, 0, 0, .35); font-size: 12px;
     }
+    .settings-panel.shown, .jump-menu.shown { display: block; }
     /* Named, because three pairs of buttons on their own do not say what they decide.
        "Default" is the whole explanation: this is the mode each view starts in, and
        pressing Inline / Split in the toolbar sets it for the view you are looking at. */
@@ -523,7 +579,7 @@
        iframe is sandboxed without allow-same-origin, so it reports the click position
        by postMessage and the menu is positioned over it from out here. */
     .jump-menu {
-      position: fixed; z-index: 2100; display: none; min-width: 210px; padding: 4px;
+      position: fixed; z-index: 2100; min-width: 210px; padding: 4px;
       /* The theme's own variables, the ones applyTheme writes. It used to name variables
          this page does not define, so it only ever showed its dark fallbacks and stayed
          dark under a light theme. */
@@ -544,7 +600,6 @@
       padding: 5px 10px 4px; color: var(--text-muted); font-size: 11px; white-space: nowrap;
       border-top: 1px solid var(--border-color); margin-top: 4px;
     }
-    /* The line landed on. Lives long enough to find with the eye, then goes away. */
     .md-toc {
       display: none; position: absolute; top: 0; bottom: 0; left: 0;
       width: var(--md-toc-w); overflow: hidden; z-index: 130;
@@ -552,6 +607,9 @@
       border-right: 1px solid var(--border-color);
     }
     .md-toc.visible { display: flex; }
+    /* Folding: what is in it has its new width at once, and only the edge travels. */
+    .md-toc.folding { transition: width var(--move); }
+    .md-toc.folding > .md-toc-head, .md-toc.folding > .md-toc-list { width: var(--md-toc-w); }
 
     /* The drag handle for resizing the TOC itself. Distinct from
        .md-resizer (which resizes the split panes) -- this one is a 6px strip
@@ -731,30 +789,32 @@
     }
     .jump-btn {
       background-color: var(--bg-panel); color: var(--text-muted); border: 1px solid var(--border-color); border-radius: 50%;
-      width: 36px; height: 36px; display: flex; justify-content: center; align-items: center; cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,0.2); transition: all 0.2s;
+      width: 36px; height: 36px; display: flex; justify-content: center; align-items: center; cursor: pointer; box-shadow: 0 1px 4px rgba(0,0,0,.16);
+      transition: background-color var(--touch), color var(--touch), transform var(--touch);
     }
-    .jump-btn:hover { background-color: var(--border-color); color: var(--text-main); transform: scale(1.05); }
-    .jump-btn:active { transform: scale(0.95); }
+    .jump-btn:hover { background-color: var(--border-color); color: var(--text-main); }
+    .jump-btn:active { transform: scale(.94); }
     /* Stands where the arrows stand when there is nothing to jump to. */
     .jump-controls.none .jump-btn { display: none; }
     .jump-none {
       padding: 8px 14px; font-size: 12px; white-space: nowrap; pointer-events: none; background-color: var(--bg-panel);
-      color: var(--text-muted); border: 1px solid var(--border-color); border-radius: 18px; box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+      color: var(--text-muted); border: 1px solid var(--border-color); border-radius: 18px; box-shadow: 0 1px 4px rgba(0,0,0,.16);
     }
     .jump-none:empty { display: none; }
 
     /* ===== Placeholders ===== */
     .editor-placeholder {
       position: absolute; inset: 0; display: flex; justify-content: center; align-items: center;
-      pointer-events: none; z-index: 60; user-select: none; transition: opacity 0.15s ease-out;
+      pointer-events: none; z-index: 60; user-select: none;
     }
+    .editor-placeholder[style*="opacity: 1"] { transition: opacity 0.15s ease-out; } /* gone at once: not over the text that comes */
     .placeholder-box {
       display: flex; flex-direction: column; align-items: center; gap: 8px;
       padding: 16px 24px; border-radius: 12px; background-color: var(--bg-main);
     }
-    .placeholder-box svg { color: var(--text-muted); opacity: 0.4; margin-bottom: 4px; }
-    .placeholder-title { color: var(--text-muted); opacity: 0.5; font-family: 'JetBrains Mono', Consolas, monospace; font-weight: bold; letter-spacing: 2px; }
-    .placeholder-subtitle { color: var(--text-muted); opacity: 0.35; font-size: 13px; }
+    .placeholder-box svg { color: var(--text-muted); opacity: .6; margin-bottom: 4px; }
+    .placeholder-title { color: var(--text-muted); font-family: 'JetBrains Mono', Consolas, monospace; font-weight: bold; letter-spacing: 2px; }
+    .placeholder-subtitle { color: var(--text-muted); opacity: .85; font-size: 13px; }
 
     /* ===== Monaco Editor Overrides ===== */
     :root, body, .monaco-editor, .monaco-diff-editor {
@@ -763,6 +823,10 @@
     body .monaco-editor .scroll-decoration, body .monaco-scrollable-element > .shadow {
       box-shadow: none !important; background: transparent !important; opacity: 0 !important; display: none !important;
     }
+    /* Framed by Monaco in its focus colour: behind the sash only two blue ends of the frame were to be seen. */
+    body .monaco-diff-editor .gutter { outline: none !important; }
+    /* The part on the screen, in the strip of changes: as dark as the scroll bar it hid their red and green. */
+    body .monaco-diff-editor .diffOverview .diffViewport { background: rgba(127, 127, 127, .18) !important; }
     body svg.moved-blocks-lines { display: none !important; opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; }
     body .monaco-sash.vertical {
       background-color: var(--bg-main) !important; width: 14px !important; margin-left: -7px !important; box-shadow: none !important; z-index: 40 !important;
@@ -780,19 +844,58 @@
     #changeActions { position: absolute; top: 0; left: 0; right: 0; bottom: 0; pointer-events: none; z-index: 50; overflow: hidden; }
     .change-action-group {
       position: absolute; display: flex; flex-direction: row; gap: 2px; pointer-events: auto;
-      transform: translateX(-50%); opacity: 0; transition: opacity 0.15s ease; will-change: transform, top, left;
+      transform: translateX(-50%); opacity: 0; transition: opacity var(--touch); will-change: transform, top, left;
     }
     .change-action-group.visible { opacity: 1; }
     .change-action-btn {
       width: 24px; height: 20px; border: 1px solid var(--border-color); border-radius: 4px; background: var(--bg-panel);
-      color: var(--text-muted); font-size: 14px; line-height: 18px; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; transition: all 0.12s ease;
+      color: var(--text-muted); font-size: 14px; line-height: 18px; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0;
+      transition: background-color var(--touch), color var(--touch), border-color var(--touch), transform var(--touch);
     }
-    .change-action-btn:hover { transform: scale(1.15); }
+    .change-action-btn:active { transform: scale(.92); }
     .change-action-btn.accept-right:hover { background: rgba(80, 200, 120, 0.2); border-color: rgba(80, 200, 120, 0.5); color: #50c878; }
     .change-action-btn.accept-left:hover { background: rgba(100, 149, 237, 0.2); border-color: rgba(100, 149, 237, 0.5); color: #6495ed; }
   </style>
 </head>
 <body>
+  <script>
+    const THEMES = {
+      'vs-dark': {
+        css: { '--bg-main': '#1e1e1e', '--bg-panel': '#252526', '--border-color': '#3c3c3c', '--text-main': '#cccccc', '--text-muted': '#858585' },
+        monaco: 'custom-vs-dark'
+      },
+      'noctis-hc': {
+        css: { '--bg-main': '#000000', '--bg-panel': '#0c0c0c', '--border-color': '#2b2b2b', '--text-main': '#f3f3f3', '--text-muted': '#888888' },
+        monaco: 'custom-noctis-hc'
+      },
+      'vs-light': {
+        css: { '--bg-main': '#fffffe', '--bg-panel': '#f3f3f3', '--border-color': '#e4e6e8', '--text-main': '#24292f', '--text-muted': '#57606a' },
+        monaco: 'custom-vs-light'
+      },
+      'github-dark': {
+        css: { '--bg-main': '#0d1117', '--bg-panel': '#161b22', '--border-color': '#30363d', '--text-main': '#c9d1d9', '--text-muted': '#8b949e' },
+        monaco: 'custom-github-dark'
+      }
+    };
+
+    // Some browsers forbid storage and throw on any use of it: then nothing is remembered.
+    const store = {
+      get(key) { try { return localStorage.getItem(key); } catch (e) { return null; } },
+      set(key, value) { try { localStorage.setItem(key, value); } catch (e) {} }
+    };
+
+    // Put on before anything is painted: a page that starts white and then turns dark flashes.
+    function wearTheme(t) {
+      const root = document.documentElement;
+      for (const [k, v] of Object.entries(THEMES[t].css)) root.style.setProperty(k, v);
+      root.style.colorScheme = t === 'vs-light' ? 'light' : 'dark'; // scroll bars, and the lists of the selects
+      document.body.setAttribute('data-theme', t);
+    }
+    // GitHub Dark, unless another one was chosen.
+    const savedTheme = THEMES[store.get('diffToolTheme')] ? store.get('diffToolTheme') : 'github-dark';
+    wearTheme(savedTheme);
+    if (new URLSearchParams(location.search).get('token')) document.documentElement.classList.add('served');
+  </script>
 
   <div class="toolbar">
     <div class="toolbar-left">
@@ -803,7 +906,7 @@
         <option value="github-dark">GitHub Dark</option>
         <option value="noctis-hc">Noctis High Contrast</option>
       </select>
-      <select id="langSelect" class="theme-select" style="margin-left: 8px;">
+      <select id="langSelect" class="theme-select">
         <option value="markdown">Markdown</option>
         <option value="plaintext">Plaintext</option>
         <option value="javascript">JavaScript / TS</option>
@@ -815,8 +918,8 @@
         <option value="sql">SQL</option>
       </select>
       <!-- Switcher shown by the script side only when a server load (?token=) has multiple files -->
-      <select id="fileSelect" class="theme-select" style="margin-left: 8px; display: none;" title="表示するファイルを切り替え"></select>
-      <select id="fontSizeSelect" class="theme-select" style="margin-left: 8px;">
+      <select id="fileSelect" class="theme-select" style="display: none;" title="表示するファイルを切り替え"></select>
+      <select id="fontSizeSelect" class="theme-select">
         <option value="11">11px</option>
         <option value="12">12px</option>
         <option value="13">13px</option>
@@ -824,6 +927,11 @@
         <option value="15">15px</option>
         <option value="16">16px</option>
       </select>
+      <script>
+        // What was chosen last time shows from the first moment, not only once the editor is there.
+        document.getElementById('themeSelect').value = savedTheme;
+        document.getElementById('fontSizeSelect').value = store.get('diffToolFontSize') || '12';
+      </script>
     </div>
     <div class="toolbar-right">
       <button class="btn" id="previewBtn" aria-keyshortcuts="Alt+T">
@@ -2811,7 +2919,7 @@
       // As they are drawn now: once the two are being compared, what is put in would be counted as well.
       // (Rules for a certain width go by that of a pane, and not by that of the frames these are read in.)
       const frames = Array.from(differs.keys()).some((k) => /width|height|orientation/.test(k)) ? docs.map((d) => d.defaultView.frameElement).filter(Boolean) : [];
-      const wide = frames.map((f) => { const was = f.style.width; f.style.width = Math.round(window.innerWidth / (isInlineView ? 1 : 2)) + 'px'; return f.offsetWidth && was; });
+      const wide = frames.map((f) => { const was = f.style.width; f.style.width = Math.round(window.innerWidth / (viewInline.html ? 1 : 2)) + 'px'; return f.offsetWidth && was; });
       const seen = hits.map((map) => { const now = new Map(); map.forEach((at, el) => now.set(el, new Map(Array.from(at.keys()).map((k) => [k, drawnAs(el, k)])))); return now; });
       frames.forEach((f, i) => { f.style.width = wide[i]; });
       return { hits: hits, seen: seen, told: new Map() };
@@ -5410,6 +5518,69 @@
     // rule (data-diff-paint) of a style sheet of our own. What is added to the page (the old
     // shape of a chart, the choice a list used to show) carries data-diff-tool, and off() takes
     // all of it back.
+    // ---- The place a reader is at ----
+    // The block across a line of the screen, and how far down it the line is: that is the same place in one
+    // column, side by side, and when the view is opened again. The smallest one (the text, not the index
+    // beside it), or the last one above. Also runs in the panes, like paintPane.
+    function placeAt(blocks, line){
+      var found = [];
+      Array.prototype.forEach.call(blocks, function(el, i){
+        var r = el.getBoundingClientRect();
+        if (r.top <= line && r.height > 0 && r.width > 0) found.push({ el: el, i: i, high: r.height, part: Math.min(1, (line - r.top) / r.height), past: Math.max(0, line - r.bottom) });
+      });
+      return found.sort(function(a, b){ return a.past - b.past || a.high - b.high || b.i - a.i; }).find(function(f){
+        for (var e = f.el; e && e !== document.body; e = e.parentElement) if (/fixed|sticky/.test(getComputedStyle(e).position)) return false;
+        return true;
+      }) || null;
+    }
+
+    // ---- Moving to a place ----
+    // A page that is somewhere else all at once leaves the reader to find out which way it went. So it glides
+    // there; a long way is cut to the last screen of it. What is pressed meanwhile goes on from where it was
+    // heading. Whoever else scrolls takes over -- unless that is the page itself (pressed: has the reader
+    // touched anything?), which is then simply put in its place. Also runs in the panes, like paintPane.
+    function glide(read, write, high, pressed){
+      var goal = null, turn = 0;
+      return {
+        heading: function(){ return goal === null ? read() : goal; },
+        // Be there now. Says where the page stood, for go() to start from.
+        rest: function(){
+          var at = read();
+          if (goal !== null){ write(goal); goal = null; }
+          turn += 1;
+          return at;
+        },
+        // done(true) once it is there, done(false) when somebody took over.
+        go: function(to, from, done){
+          var mine = ++turn, most = high() * .9, began = null, last, ms;
+          goal = null;
+          if (Math.abs(to - from) < 2 || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches){ write(to); if (done) done(true); return; }
+          if (Math.abs(to - from) > most) from = to < from ? to + most : to - most;
+          ms = 180 + 140 * Math.abs(to - from) / most;
+          write(from);
+          last = read();
+          goal = to;
+          requestAnimationFrame(function step(now){
+            if (mine !== turn) return;
+            if (Math.abs(read() - last) > 2){
+              goal = null;
+              if (!pressed || pressed()){ if (done) done(false); return; }
+              write(to);
+              if (done) done(true);
+              return;
+            }
+            if (began === null) began = now - 16;
+            var part = Math.min(1, (now - began) / ms);
+            write(to - (to - from) * Math.pow(1 - part, 3));
+            last = read();
+            if (part < 1) return requestAnimationFrame(step);
+            goal = null;
+            if (done) done(true);
+          });
+        }
+      };
+    }
+
     function paintPane(){
       const SVG = 'http://www.w3.org/2000/svg';
       // How much is left of what stayed the same, and of the colour of what only moved. The same share
@@ -5592,7 +5763,7 @@
         const seen = (cs) => cs.display !== 'none' && cs.visibility !== 'hidden' && Number(cs.opacity) > .3;
         const coated = (cs) => !cutOut(cs) && (read(cs.backgroundColor)[3] > .15 || cs.backgroundImage !== 'none');
         const share = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)) / Math.max(1, b.width * b.height);
-        const whole = (w, h) => w > innerWidth * .9 && h > innerHeight * .9;
+        const whole = (w, h) => w > window.innerWidth * .9 && h > window.innerHeight * .9;
         // Some of the words of e that can be seen and are not in the thing itself: its first ones, or, of a whole page, some from all over it.
         const wordsIn = (e, b, all) => {
           const fits = (p) => {
@@ -6062,7 +6233,7 @@
         return { g: g, o: o, tinted: at.tinted, seat: own[3] < .05 && cs.backgroundImage === 'none' && !list.length ? at.seat : null };
       };
       // A veil over the page would turn into fog, and hide the changes under it: it steps back by becoming thinner.
-      const isVeil = (e, cs, own) => own[3] > .05 && own[3] < .95 && cs.backgroundImage === 'none' && /absolute|fixed/.test(cs.position) && !hasWords(e) && where(e).width > innerWidth * .9 && where(e).height > innerHeight * .9;
+      const isVeil = (e, cs, own) => own[3] > .05 && own[3] < .95 && cs.backgroundImage === 'none' && /absolute|fixed/.test(cs.position) && !hasWords(e) && where(e).width > window.innerWidth * .9 && where(e).height > window.innerHeight * .9;
       const clear = (e, cs, part) => ['backdrop-filter', '-webkit-backdrop-filter'].forEach((k) => { if (!/^(none)?$/.test(cs.getPropertyValue(k))) set(e, k, 'none', part); });
       // (part: what a style sheet draws before or after its content.)
       const face = (e, cs, at, o, part) => {
@@ -6762,9 +6933,9 @@
         const t = saying(asked), a = list[0], z = list[list.length - 1], home = box(layer);
         t.classList.add('tip');
         into.append(t);
-        const w = t.offsetWidth, h = t.offsetHeight, y = z.bottom + 4 + h > innerHeight ? a.top - h - 4 : z.bottom + 4;
+        const w = t.offsetWidth, h = t.offsetHeight, y = z.bottom + 4 + h > window.innerHeight ? a.top - h - 4 : z.bottom + 4;
         t.style.left = Math.max(4, Math.min(z.left, root.clientWidth - w - 4)) - home.left + 'px';
-        t.style.top = Math.max(4, Math.min(y, innerHeight - h - 4)) - home.top + 'px';
+        t.style.top = Math.max(4, Math.min(y, window.innerHeight - h - 4)) - home.top + 'px';
       };
       const LOOK = '.at{position:absolute;overflow:hidden}'
         + '.tag{position:absolute;left:10px;top:10px;padding:1px 7px;border-radius:4px;background:rgba(255,255,255,.94);font:600 12px/1.6 system-ui,"Hiragino Sans","Noto Sans JP",sans-serif}'
@@ -6956,6 +7127,15 @@
   // A page with scripts of its own is served as written, with this script first in its <head>
   // ('live'); its marks are laid over the running page afterwards. Any other page arrives
   // already marked, with this script at the end of its <body>.
+  // The scripts of a page share the window with this one. They may take a name for something of their own
+  // ("const parent = ...", "const URL = ...") or put something else in its place, to listen in or by chance:
+  // what we need is taken before any of them runs.
+  var {
+    Array, Boolean, CSSStyleSheet, DOMParser, DOMPoint, Date, Document, Element, Event, EventTarget, HTMLFormElement, HTMLInputElement,
+    HTMLTextAreaElement, JSON, KeyboardEvent, Map, Math, MouseEvent, MutationObserver, Node, Number, Object, PointerEvent, Proxy, RegExp,
+    ResizeObserver, SVGGeometryElement, Set, String, SubmitEvent, URL, WeakMap, WeakSet, clearTimeout, decodeURI, decodeURIComponent,
+    encodeURIComponent, getComputedStyle, history, isFinite, isNaN, matchMedia, navigator, parent, parseFloat, requestAnimationFrame, setTimeout
+  } = window;
   var me = document.currentScript;
   var LIVE = !!me && me.getAttribute('data-diff-tool') === 'live';
   // What the tool knows this page by. The page itself cannot see it, so nothing it sends passes for ours.
@@ -7025,7 +7205,7 @@
     };
     // The tool is told when the page goes away, and whether the reader sent it (see wentAway).
     parent.postMessage({ __htmlPane: 'here', of: NAME }, '*');
-    window.addEventListener('pagehide', function(){ parent.postMessage({ __htmlPane: 'left', of: NAME, asked: Date.now() - acted < 3000 }, '*'); });
+    window.addEventListener('pagehide', function(e){ if (e.isTrusted) parent.postMessage({ __htmlPane: 'left', of: NAME, asked: Date.now() - acted < 3000 }, '*'); });
   })();
   // Alt+T / Option+T toggles the preview. Keys pressed inside this sandboxed pane never reach
   // the parent window, so report it. (Same condition as the parent's listener.)
@@ -8681,7 +8861,9 @@
     return line - head < at.high * .6 && line >= head ? spotOf(mark, head) : at;
   }
   // A heading that stays at the top of the window may lie over what the jump went to.
-  var aim = null, landed = null;
+  var aim = null, landed = null, touched = false;
+  ['wheel', 'touchstart', 'pointerdown', 'keydown'].forEach(function(type){ window.addEventListener(type, function(){ touched = true; }, { capture: true, passive: true }); });
+  var gliding = (${glide})(function(){ return window.scrollY; }, function(y){ window.scrollTo({ top: y, behavior: 'instant' }); }, function(){ return window.innerHeight; }, function(){ return touched; });
   function uncover(){
     for (var i = 0; aim && aim.isConnected && i < 3; i++){
       var r = lineOf(aim), over = document.elementFromPoint(Math.max(1, Math.min(window.innerWidth - 2, r.left + Math.min(r.right - r.left, 24) / 2)), (r.top + r.bottom) / 2), n = over;
@@ -8747,6 +8929,17 @@
     });
     return out.length || all ? out : stopEntries(true);
   }
+  // Where a block noted in another view (placeAt) is in this one. In one column the page goes there by itself.
+  // (A page with scripts has its blocks once its marks are on.)
+  var awaited = null;
+  function place(data){
+    awaited = null;
+    if (LIVE) putOn();
+    var at = data.at, el = at && document.querySelector('[data-sync-flow="' + Number(at.flow) + '"][data-sync-index="' + Number(at.index) + '"]'), r = el && el.getBoundingClientRect();
+    var y = r && r.height > 0 ? r.top + window.scrollY + Number(at.part) * r.height + Number(at.past) : null;
+    if (y !== null && data.go && !touched) window.scrollTo({ top: y - Number(data.lead), behavior: 'instant' });
+    parent.postMessage({ __htmlJump: true, type: 'place', req: data.req, y: y, touched: touched }, '*');
+  }
   var stops = [];
   function arrived(req, mark, unit){ // tell where it is now, and where the page has to go for it
     unstuck(function(){
@@ -8756,7 +8949,7 @@
     });
   }
   window.addEventListener('message', function(e){
-    if (e.source !== window.parent) return;
+    if (e.source !== parent) return;
     var data = e.data;
     if (!data || data.__htmlJump !== true || !document.body) return;
     if (data.type === 'stops'){
@@ -8765,7 +8958,8 @@
       stops = jumpStopEntries();
       parent.postMessage({ __htmlJump: true, type: 'stops', req: data.req,
         stops: stops.map(function(e){ return { y: e.y, cut: !!e.cut, boxed: !!e.boxed, more: !!e.more, inside: !!within && within.contains(e.el) }; }),
-        doors: doorStops(), door: within && within.isConnected ? doorAt(within) : null, open: !!(raised || shown || pushed), scrollY: window.scrollY, landed: landed }, '*');
+        doors: doorStops(), door: within && within.isConnected ? doorAt(within) : null, open: !!(raised || shown || pushed), scrollY: gliding.heading(), landed: landed,
+        last: Math.max(0, (document.scrollingElement || document.documentElement).scrollHeight - window.innerHeight) }, '*');
     } else if (data.type === 'open'){
       openDoor(data.key, data.req, data.back);
     } else if (data.type === 'bring'){
@@ -8778,13 +8972,24 @@
       }, 60);
     } else if (data.type === 'leave'){
       lower();
+    } else if (data.type === 'where'){
+      gliding.rest();
+      if (LIVE) putOn();
+      var at = data.line === undefined && window.scrollY < 1 ? null : (${placeAt})(document.querySelectorAll('[data-sync-index]'), data.line === undefined ? data.lead : data.line);
+      parent.postMessage({ __htmlJump: true, type: 'where', req: data.req,
+        at: at && { flow: Number(at.el.getAttribute('data-sync-flow')), index: Number(at.el.getAttribute('data-sync-index')), part: at.part, past: at.past } }, '*');
+    } else if (data.type === 'place'){
+      if (LIVE && !last) awaited = data; else place(data);
     } else if (data.type === 'scrollTo'){
-      // Instant, not smooth: the button gets pressed in quick succession, and a smooth scroll
-      // would make the next press read a position that is still moving. No flash on landing,
-      // the same as the Markdown View's jump: the marks themselves show where the change is.
-      window.scrollTo({ top: Math.max(0, Number(data.y) - 16), behavior: 'instant' });
+      // First there at once, to see what lies over it and where it comes to rest; the reader sees it
+      // glide. (What the page lays over it on the way is looked for again at the end.)
+      // No flash on landing: the marks themselves show where the change is.
+      var from = gliding.rest();
+      window.scrollTo({ top: Number(data.y), behavior: 'instant' });
       aim = data.key === undefined || !stops[data.key] ? aim : stops[data.key].mark;
       uncover();
+      touched = false;
+      gliding.go(window.scrollY, from, function(there){ if (there) uncover(); });
     }
   });
 
@@ -8792,7 +8997,7 @@
     // Accept instructions only from the parent. Ignore messages from windows
     // of unknown origin (the parent side uses the same reasoning, checking
     // the source window).
-    if (e.source !== window.parent) return;
+    if (e.source !== parent) return;
     var data = e.data;
     if (!data || data.__htmlAlign !== true || !document.body) return; // its load asks again
     align(data);
@@ -9083,6 +9288,7 @@
     });
     putOn();
     postToParent({ type: 'settled' });
+    if (awaited) place(awaited);
   }
 
   // What the page shows now, as a document that can be compared: scripts' results included,
@@ -9468,7 +9674,7 @@
     settleSoon();
   }
   window.addEventListener('message', function(e){
-    if (e.source !== window.parent || !e.data || e.data.__htmlLive !== true) return;
+    if (e.source !== parent || !e.data || e.data.__htmlLive !== true) return;
     if (e.data.type === 'marks' && LIVE) showMarks(e.data);
     else if (e.data.type === 'op') replay(e.data.op);
   });
@@ -9818,6 +10024,9 @@
   document.addEventListener('load', function(e){ if (e.target.localName === 'img' && !e.target.closest('[data-diff-tool]')) settleSoon(); }, true);
   if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function(){ settleSoon(); });
   window.addEventListener('load', function(){ if (window.ResizeObserver) new ResizeObserver(function(){ paint.place(); }).observe(document.body); });
+  if (!LIVE) setTimeout(function(){ // the same for the page on screen: it need not be whole to be shown
+    if (document.readyState !== 'complete') parent.postMessage({ __htmlJump: true, type: 'here' }, '*');
+  }, 150);
   if (!LIVE) dotDoors(); // before the first picture of the page is drawn
   if (!LIVE) window.addEventListener('load', function(){ dotDoors(); bringUp(); });
 })();`;
@@ -9852,24 +10061,6 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
     }
     /* ===================== end ported rich-html-diff engine ===================== */
 
-    const THEMES = {
-      'vs-dark': {
-        css: { '--bg-main': '#1e1e1e', '--bg-panel': '#252526', '--border-color': '#3c3c3c', '--text-main': '#cccccc', '--text-muted': '#858585' },
-        monaco: 'custom-vs-dark'
-      },
-      'noctis-hc': {
-        css: { '--bg-main': '#000000', '--bg-panel': '#0c0c0c', '--border-color': '#2b2b2b', '--text-main': '#f3f3f3', '--text-muted': '#888888' },
-        monaco: 'custom-noctis-hc'
-      },
-      'vs-light': {
-        css: { '--bg-main': '#fffffe', '--bg-panel': '#f3f3f3', '--border-color': '#e4e6e8', '--text-main': '#24292f', '--text-muted': '#57606a' },
-        monaco: 'custom-vs-light'
-      },
-      'github-dark': {
-        css: { '--bg-main': '#0d1117', '--bg-panel': '#161b22', '--border-color': '#30363d', '--text-main': '#c9d1d9', '--text-muted': '#8b949e' },
-        monaco: 'custom-github-dark'
-      }
-    };
 
     // The Markdown View's side-by-side height alignment (the realignMdSplit family) is
     // defined inside the require callback after Monaco loads, so it can't be called directly
@@ -9884,31 +10075,20 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
     // same place, as the Markdown View so nothing gets missed if that stops being true.
     let htmlRealignHook = null;
 
-    // Some browsers forbid storage and throw on any use of it: then nothing is remembered.
-    const store = {
-      get(key) { try { return localStorage.getItem(key); } catch (e) { return null; } },
-      set(key, value) { try { localStorage.setItem(key, value); } catch (e) {} }
-    };
-
     function applyTheme(t) {
       if(!THEMES[t]) return;
-      for (const [k, v] of Object.entries(THEMES[t].css)) {
-        document.documentElement.style.setProperty(k, v);
-      }
-      document.body.setAttribute('data-theme', t);
+      document.documentElement.classList.add('still');
+      wearTheme(t);
       store.set('diffToolTheme', t);
       if (window.monaco) monaco.editor.setTheme(THEMES[t].monaco);
+      void document.body.offsetHeight; // the new colours are worked out while nothing may fade
+      document.documentElement.classList.remove('still');
       if (mdRealignHook) mdRealignHook();
       if (htmlRealignHook) htmlRealignHook();
     }
     
     document.getElementById('themeSelect').addEventListener('change', (e) => applyTheme(e.target.value));
 
-    // Default theme is fixed to GitHub Dark (a saved theme takes priority if one exists)
-    const savedTheme = store.get('diffToolTheme') || 'github-dark';
-    document.getElementById('themeSelect').value = THEMES[savedTheme] ? savedTheme : 'github-dark';
-    applyTheme(document.getElementById('themeSelect').value); // worn while the editor is still loading
-    document.getElementById('fontSizeSelect').value = store.get('diffToolFontSize') || '12';
 
     // The Markdown style sheet and the web fonts may arrive after something was measured: measure again.
     function lateLook() {
@@ -10204,7 +10384,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
     // The open/close functions live inside the editor-ready scope, out of reach of the restore
     // code below (hash, sessionStorage, ?token=), so that scope fills these in once it exists.
     // They replace clicking the old per-view buttons, which also honours the saved mode.
-    const richView = { openMarkdown: () => {}, openHtml: () => {}, close: () => {}, cancel: () => {} };
+    const richView = { openMarkdown: () => {}, openHtml: () => {}, close: () => {}, cancel: () => {}, keep: () => {}, nextMarkdown: () => {} };
     let htmlDiffedDocs = null; // {single, left, right}, built once by openHtmlView; reused across single/split
 
     let toastTimer = null;
@@ -10301,15 +10481,52 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       try { sessionStorage.removeItem(AUTO_SAVE_KEY); } catch (e) {}
     }
 
+    // ---- From one view to the next ----
+    // What was there stays on screen until change() is done, and then gives way. Meanwhile no frames are
+    // drawn, in the panes either (timers run, animation frames do not): change() has to be short. What is
+    // pressed waits for its turn. change() must not itself wait for another crossOver.
+    let crossing = null;
+    const pause = (ms) => new Promise((next) => setTimeout(next, ms));
+    function crossOver(change) {
+      const held = crossing;
+      if (!held && (!document.startViewTransition || document.hidden)) return Promise.resolve().then(change);
+      return new Promise((done, fail) => {
+        const run = () => Promise.resolve().then(change).then(done, fail);
+        if (held) { held.push(run); return; }
+        crossing = [run];
+        const turn = document.startViewTransition(async () => { while (crossing.length) await crossing.shift()(); crossing = null; });
+        [turn.ready, turn.finished].forEach((p) => p.catch(() => {})); // skipped: the change is made all the same
+      });
+    }
+
+    // ---- Where the reader was ----
+    // Kept per text, so that a view opened again, or a file gone back to, comes up where it was left. With
+    // other text on one side, or the two exchanged, it is still the place that was on screen last.
+    let places = [];
+    function keepPlace(kind, of, at) {
+      places = [{ kind, of, at }, ...places.filter((p) => p.kind !== kind || p.of[0] !== of[0] || p.of[1] !== of[1])].slice(0, 12);
+    }
+    function placeFor(kind, of) {
+      const same = places.find((p) => p.kind === kind && p.of[0] === of[0] && p.of[1] === of[1]) || places.slice(0, 1).find((p) => p.kind === kind && p.of.some((t) => t.trim() && of.includes(t)));
+      return same ? same.at : null;
+    }
+
     // A view asked for a moment from now (the editors settle first) is not meant once other texts have come.
     let viewTimer = null;
-    const cancelViewSoon = () => clearTimeout(viewTimer);
+    const coming = (yes) => document.body.classList.toggle('coming', yes);
+    const cancelViewSoon = () => { clearTimeout(viewTimer); coming(false); };
     function openViewSoon(mode) {
       cancelViewSoon();
-      viewTimer = setTimeout(() => {
-        if (isRichDiffView) return;
-        if (mode === 'html') richView.openHtml(); else richView.openMarkdown();
-      }, 150);
+      coming(true);
+      const mine = viewTimer = setTimeout(async () => {
+        try { if (!isRichDiffView) await (mode === 'html' ? richView.openHtml() : richView.nextMarkdown()); } finally { if (viewTimer === mine) coming(false); }
+      }, 0);
+    }
+
+    // Other text has come: what is on screen stays until the view of it is drawn.
+    async function redrawView(mode) {
+      if (mode === 'markdown') { await richView.keep(); await richView.nextMarkdown(); }
+      else if ((await richView.openHtml()) === false) richView.close();
     }
 
     function restoreAutoSave() {
@@ -10343,10 +10560,10 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         view: isRichDiffView ? richViewMode : null, url: window.location.href };
     }
     function putState(s) {
-      closeView();
+      if (s.view) cancelViewSoon(); else closeView();
       window.history.replaceState(null, '', s.url); // before drawing: relative addresses go by it
       fillEditors(s.b, s.a, s.l);
-      if (s.view === 'html') richView.openHtml(); else if (s.view === 'markdown') richView.openMarkdown();
+      if (s.view) redrawView(s.view);
     }
 
     // ===== The bytes of a dropped file =====
@@ -10485,7 +10702,8 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         language: 'markdown', wordWrap: 'on', automaticLayout: true, fontSize: parseInt(savedFontSize, 10),
         fontFamily: "'Source Han Mono', '源ノ等幅', 'Source Han Code JP', '源ノ角ゴシック Code JP', 'JetBrains Mono', 'Noto Sans Mono', Consolas, Menlo, monospace",
         fontLigatures: true, scrollBeyondLastLine: false, padding: { top: 16, bottom: 16 },
-        lineNumbersMinChars: 2, lineDecorationsWidth: 12, folding: false, glyphMargin: false,               
+        lineNumbers: 'off', // on with the first text (updatePlaceholders)
+        lineNumbersMinChars: 2, lineDecorationsWidth: 12, folding: false, glyphMargin: false,
         scrollbar: { verticalScrollbarSize: 8, horizontal: 'hidden', useShadows: false }, 
         hideCursorInOverviewRuler: true, renderLineHighlight: 'none',
         minimap: { enabled: false }, renderOverviewRuler: true,
@@ -10671,12 +10889,8 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       diffOrig.onDidScrollChange(onScroll); diffMod.onDidScrollChange(onScroll);
       window.addEventListener('resize', rebuildChangeActions);
 
-      setTimeout(() => {
-        const origNode = document.querySelector('.editor.original'); const modNode = document.querySelector('.editor.modified');
-        if (origNode) origNode.appendChild(document.getElementById('beforePlaceholder'));
-        if (modNode) modNode.appendChild(document.getElementById('afterPlaceholder'));
-        updatePlaceholders();
-      }, 100);
+      document.querySelector('.editor.original').appendChild(document.getElementById('beforePlaceholder'));
+      document.querySelector('.editor.modified').appendChild(document.getElementById('afterPlaceholder'));
 
       document.getElementById('langSelect').addEventListener('change', (e) => {
         setLanguage(e.target.value);
@@ -10776,6 +10990,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       let htmlAlignRows = null;       // { left, right }; the rows of the tables, levelled before anything is measured
       let htmlAlignTotals = null;     // { left, right }; finalize the height once both arrive
       let htmlRealignQueued = false;
+      let htmlLevel = false;          // the two sides stand level
       let htmlLastAlignWidth = 0;
       let htmlSyncMaxDepth = 0;       // max depth of "flows" in the current mapping (set in openHtmlView)
       let htmlAlignLevel = 0;         // depth being processed this cycle (order: htmlSyncMaxDepth -> 0)
@@ -10842,9 +11057,12 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       // the Markdown View's scheduleMdRealign.
       function scheduleHtmlRealign() {
         if (!htmlSplitActive) return;
+        htmlLevel = false;
         if (htmlRealignQueued) return;
         htmlRealignQueued = true;
-        requestAnimationFrame(() => { htmlRealignQueued = false; requestHtmlRealign(); });
+        const run = () => { if (htmlRealignQueued) { htmlRealignQueued = false; requestHtmlRealign(); } };
+        requestAnimationFrame(run);
+        setTimeout(run, 30); // no frames are drawn in a hidden tab, nor while one view gives way to the next
       }
       // Bridge this so the theme / font-size change handler (defined earlier than this script)
       // can trigger a realign (the same mechanism as the Markdown View's mdRealignHook).
@@ -10876,9 +11094,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         htmlAlignLevel = 0;
         htmlRealignQueued = false;
         htmlLastAlignWidth = 0;
-        htmlDiffFrameLeft.style.height = '';
-        htmlDiffFrameRight.style.height = '';
-        htmlSplitDivider.style.height = '';
+        if (!htmlSplitContainer.classList.contains('leaving')) [htmlDiffFrameLeft, htmlDiffFrameRight, htmlSplitDivider].forEach((el) => { el.style.height = ''; });
         // No frame to actually message (srcdoc is being torn down right after this), but
         // clear the local bookkeeping so a leftover safety timer from an abandoned cycle
         // can't fire later and reference a pass that no longer means anything.
@@ -11037,6 +11253,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         htmlSplitDivider.style.height = h;
         if (htmlScreenSent) htmlScreen = htmlScreenSent = false;
         htmlLastAlignWidth = htmlSplitContainer.clientWidth;
+        htmlLevel = true;
       }
 
       // Each time it switches to side-by-side, the iframe reloads (renderHtmlView swaps out
@@ -11052,7 +11269,27 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         scheduleNoDiff();
       }));
 
+      // ---- What gives way to an HTML View ----
+      // A page takes a moment to be there, and one with scripts has to run before it can be compared. So what
+      // was on screen is left lying over it until it is drawn: no blank screen is seen, and no page without
+      // its marks. gone() then takes it away.
+      let leaving = null;
+      function clearAway() {
+        const was = leaving;
+        leaving = null;
+        if (!was) return;
+        was.els.forEach((el) => el.classList.remove('leaving'));
+        was.gone();
+      }
+      function leave(els, gone) {
+        if (leaving) return gone(); // something lies there already, over this too
+        els.forEach((el) => el.classList.add('leaving'));
+        leaving = { els, gone };
+      }
+
       const restoreMonacoView = () => {
+        keepMdPlace();
+        clearAway();
         // Restore Monaco's display (this doesn't cause a bug since it's not restoring from display: none)
         diffEditorContainer.style.position = '';
         diffEditorContainer.style.left = '';
@@ -11110,10 +11347,12 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
           f.srcdoc = html;
 
           const wantsContent = !!(html && html.trim());
-          const deadline = Date.now() + 8000;
+          const began = Date.now(), deadline = began + 8000;
+          // It is the styles that count. A picture that is long in coming, or never comes, is not waited for.
+          const enough = (doc) => Date.now() > deadline || (Date.now() > began + 1000 && Array.from(doc.querySelectorAll('link[rel~="stylesheet" i]')).every((link) => link.sheet || link.disabled));
           const ready = () => {
             const doc = f.contentDocument;
-            if (!doc || doc.readyState !== 'complete' || !doc.body) return false;
+            if (!doc || !doc.body || doc.readyState === 'loading' || (doc.readyState !== 'complete' && !enough(doc))) return false;
             // Tell the document from the about:blank that stood in the frame before it. Its URL
             // says so even when its <body> is empty; waiting for content to appear there ran
             // into the deadline and the diff failed.
@@ -11209,8 +11448,9 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       async function diffHtmlTexts(bText, aText) {
         let oldStage = null, newStage = null;
         try {
-          oldStage = await stageDocument(renameShadowAttrs(bText, 'data-diff-'));
-          newStage = await stageDocument(renameShadowAttrs(aText, 'data-diff-'));
+          const stages = [bText, aText].map((text) => stageDocument(renameShadowAttrs(text, 'data-diff-')));
+          [oldStage, newStage] = (await Promise.allSettled(stages)).map((r) => r.value || null);
+          if (!oldStage || !newStage) await Promise.all(stages); // says what went wrong
           const oldDoc = oldStage.doc, newDoc = newStage.doc;
 
           boundaryEls = new Set();
@@ -11772,7 +12012,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
           out.of = docs.of;
           htmlDiffedDocs = out;
           htmlSyncMaxDepth = out.maxFlowDepth || 0;
-          renderHtmlView();
+          renderHtmlView(placing);
         } catch (err) { console.error('HTML View Render Error:', err); }
       }
       // A script can send its page elsewhere (location.href = 'detail.html'). That page is not here, and would
@@ -12890,20 +13130,21 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         // Leaving the Rich View re-lays out the editor, so reveal on the next turn --
         // revealing into a container that has not been measured yet scrolls to the wrong
         // place, or to nowhere at all.
-        restoreMonacoView();
-        setTimeout(() => {
+        keepHtmlPlace().then(() => crossOver(async () => {
+          restoreMonacoView();
+          await pause(60);
           try {
             editor.revealLineInCenter(line);
             editor.setPosition({ lineNumber: line, column: 1 });
             editor.focus();
           } catch (e) {}
-        }, 60);
+        }));
       }
 
       let jumpOpenedAt = 0;
 
       function closeJumpMenu(){
-        if (jumpMenu) jumpMenu.style.display = 'none';
+        if (jumpMenu) jumpMenu.classList.remove('shown');
         jumpCtx = null;
       }
 
@@ -12929,18 +13170,15 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         jumpCtx = ctx;
         jumpBeforeBtn.disabled = !hasBefore;
         jumpAfterBtn.disabled = !hasAfter;
-        jumpMenu.style.visibility = 'hidden';
-        jumpMenu.style.display = 'block';
-        const r = jumpMenu.getBoundingClientRect();
+        jumpMenu.classList.add('shown');
         const bar = document.querySelector('.toolbar');
         // Never let it sit under the toolbar: a block near the top of the frame puts the
         // click's y inside the bar, and the menu came up unclickable behind it.
         const top = bar ? bar.getBoundingClientRect().bottom + 4 : 8;
-        const x = Math.min(clientX, window.innerWidth - r.width - 8);
-        const y = Math.min(clientY, window.innerHeight - r.height - 8);
+        const x = Math.min(clientX, window.innerWidth - jumpMenu.offsetWidth - 8);
+        const y = Math.min(clientY, window.innerHeight - jumpMenu.offsetHeight - 8);
         jumpMenu.style.left = Math.max(8, x) + 'px';
         jumpMenu.style.top = Math.max(top, y) + 'px';
-        jumpMenu.style.visibility = '';
         jumpOpenedAt = Date.now();
       }
 
@@ -12948,7 +13186,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         jumpBeforeBtn.addEventListener('click', () => jumpToSource('before'));
         jumpAfterBtn.addEventListener('click', () => jumpToSource('after'));
         document.addEventListener('mousedown', (e) => {
-          if (jumpMenu.style.display === 'block' && !jumpMenu.contains(e.target)) closeJumpMenu();
+          if (jumpMenu.classList.contains('shown') && !jumpMenu.contains(e.target)) closeJumpMenu();
         }, true);
         document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeJumpMenu(); });
         window.addEventListener('resize', closeJumpMenu);
@@ -13271,30 +13509,40 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       // (even in split view, both sides share one scroll area), so we scroll it.
       // Leave a margin so the target lands a bit below the top.
       function mdTocJumpTo(syncIndex) {
-        mdScrollTo(mdTocFindTarget(syncIndex), true);
+        mdScrollTo(mdTocFindTarget(syncIndex));
       }
 
-      // Both a TOC entry click and a diff jump land the same way, so this is
-      // consolidated into one place. Returns the scroll position it actually settles
-      // at. The diff jump side uses this value to check "has it been moved from there
-      // since", so it needs to be the clamped value, including any clamping that
-      // happened at the edge of the container.
-      // A TOC click is a one-off move, so it's smooth; a diff jump is expected to be
-      // clicked rapidly in succession, so it jumps instantly (with smooth scrolling, a
-      // second press before landing would read the in-progress position, making the
-      // sense of "current position" unreliable).
-      function mdScrollTopFor(target) {
+      // Where the page has to stand for the target to be `lead` below the top, as far as it goes.
+      function mdScrollTopFor(target, lead = MD_TOC_JUMP_MARGIN) {
         const delta = target.getBoundingClientRect().top - richDiffViewer.getBoundingClientRect().top;
         const max = Math.max(0, richDiffViewer.scrollHeight - richDiffViewer.clientHeight);
-        const lead = (target.closest('pre') && !target.matches('pre')) || target.matches('ins[data-diff], del[data-diff]') ? 48 : 0; // the lines before a changed one say where it is
-        return Math.max(0, Math.min(max, richDiffViewer.scrollTop + delta - MD_TOC_JUMP_MARGIN - lead));
+        return Math.max(0, Math.min(max, richDiffViewer.scrollTop + delta - lead));
       }
-      function mdScrollTo(target, smooth) {
-        if (!target) return -1;
-        const top = mdScrollTopFor(target);
-        richDiffViewer.scrollTo({ top, behavior: smooth ? 'smooth' : 'auto' });
-        return top;
+      const mdGlide = glide(() => richDiffViewer.scrollTop, (y) => { richDiffViewer.scrollTop = y; }, () => richDiffViewer.clientHeight);
+      let mdOf = ['', '']; // the texts on screen
+      const mdBlocks = (more = '') => richDiffViewer.querySelectorAll('[data-sync-index]' + more);
+      function keepMdPlace() {
+        if (richViewMode !== 'markdown') return;
+        mdGlide.rest();
+        const lead = jumpLead(richDiffViewer.clientHeight), at = richDiffViewer.scrollTop < 1 ? null : placeAt(mdBlocks(), richDiffViewer.getBoundingClientRect().top + lead);
+        keepPlace('markdown', mdOf, at && { index: at.el.dataset.syncIndex, part: at.part, past: at.past });
       }
+      function goToMdPlace() {
+        const at = placeFor('markdown', mdOf), lead = jumpLead(richDiffViewer.clientHeight);
+        const high = (e) => e.getBoundingClientRect().height;
+        const el = at && Array.from(mdBlocks('[data-sync-index="' + at.index + '"]')).filter(high).pop(); // side by side, the after side
+        richDiffViewer.scrollTop = el ? mdScrollTopFor(el, lead - at.part * high(el) - at.past) : 0;
+      }
+      function mdScrollTo(target) {
+        const from = mdGlide.rest();
+        if (target) mdGlide.go(target === richDiffViewer ? 0 : mdScrollTopFor(target), from);
+      }
+      // A change is brought some way down the screen: what comes before it says where one is.
+      const jumpLead = (high) => Math.min(120, Math.round(high * .15));
+      // Nothing further that way. The arrow says so, or the button would look broken.
+      const nod = (dir) => document.getElementById(dir === 'next' ? 'nextDiffBtn' : 'prevDiffBtn').firstElementChild.animate(
+        matchMedia('(prefers-reduced-motion: reduce)').matches ? { opacity: [1, .3, 1] } : { transform: ['none', `translateY(${dir === 'next' ? 4 : -4}px)`, 'none'] },
+        { duration: 240, easing: 'ease-out' });
 
       // ========== Links inside a document ==========
       // Followed as written, a link would take the tool's own tab away. What leaves opens a new tab; a
@@ -13345,9 +13593,9 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         if (raw.startsWith('#')) {
           e.preventDefault(); // the address stays: it can hold a shared link
           if (e.button !== 0) return;
-          if (raw === '#' || raw === '#top') { richDiffViewer.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+          if (raw === '#' || raw === '#top') { mdScrollTo(richDiffViewer); return; }
           const target = mdAnchorTarget(a, raw.slice(1));
-          if (target) mdScrollTo(target, true);
+          if (target) mdScrollTo(target);
           else showToast('リンク先の見出しが見つかりません。', { ms: 4000 });
           return;
         }
@@ -13463,9 +13711,23 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       let mdJumpLastScroll = -1;
       let mdJumpDir = '';
 
+      // The step is taken at once, from where the last one was heading, and then seen to glide.
+      const mdSlides = new Map(); // what scrolls sideways (a wide table, a long line of code) and is on its way
+      let mdSlid = new Map();     // the same, and what this step moves: where the eye has it
       function mdJumpToDiff(dir) {
-        const stops = mdDiffStops();
-        if (!stops.length) return;
+        const from = mdGlide.rest();
+        mdSlid = new Map(Array.from(mdSlides, ([box, slide]) => [box, slide.rest()]));
+        const found = mdJumpStep(dir);
+        mdGlide.go(richDiffViewer.scrollTop, from);
+        mdSlid.forEach((x, box) => {
+          if (!mdSlides.has(box)) mdSlides.set(box, glide(() => box.scrollLeft, (to) => { box.scrollLeft = to; }, () => box.clientWidth));
+          mdSlides.get(box).go(box.scrollLeft, x, () => mdSlides.delete(box));
+        });
+        if (!found) nod(dir);
+      }
+      function mdJumpStep(dir) {
+        const stops = mdDiffStops(), lead = jumpLead(richDiffViewer.clientHeight);
+        if (!stops.length) return false;
         const viewerTop = richDiffViewer.getBoundingClientRect().top;
         const offsetOf = (el) => el.getBoundingClientRect().top - viewerTop;
         const last = stops.indexOf(mdJumpLast);
@@ -13473,7 +13735,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         // sight: going from one to the next there would look as if the button did nothing. The next one
         // is the next that shows something new.
         const beside = (el) => mdAside(el).some((side) => side.spots.some((s) => !side.shows(s)));
-        const moves = (el) => Math.abs(mdScrollTopFor(el) - richDiffViewer.scrollTop) >= 2 || beside(el);
+        const moves = (el) => Math.abs(mdScrollTopFor(el, lead) - richDiffViewer.scrollTop) >= 2 || beside(el);
         // If we have not moved from the position we last landed on, treat ourselves as
         // still being there. If the user scrolled by hand it will not match, so this falls
         // through to re-locating by position.
@@ -13481,7 +13743,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         let target;
         if (dir !== mdJumpDir) mdJumpShown = new Set(); // and the way back through it, too
         mdJumpDir = dir;
-        if (parked && mdShowAside(mdJumpLast)) return; // first the rest of the row we are at
+        if (parked && mdShowAside(mdJumpLast)) return true; // first the rest of the row we are at
 
         if (parked) {
           // Move by index. Deciding purely by position gets stuck at the end of the
@@ -13492,23 +13754,22 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
           // reader back to the top of a long document for pressing once too often.
           target = (dir === 'next' ? stops.slice(last + 1) : stops.slice(0, last).reverse()).find(moves);
         } else if (dir === 'next') {
-          // The judgment line is aligned to MD_TOC_JUMP_MARGIN because the target lands
-          // exactly at that position right after a jump. Measuring from the container's
-          // top edge would pick the chunk we are currently on back up as "still further
-          // down".
+          // Judged from the line where a target lands: measured from the top edge, the one
+          // we are at would be picked again as "still further down".
           // (What stands above the line is passed, being in sight -- unless it lies beside what its table shows.)
-          target = stops.find((el) => (offsetOf(el) > MD_TOC_JUMP_MARGIN + 2 ? moves(el) : offsetOf(el) >= 0 && beside(el)));
+          target = stops.find((el) => (offsetOf(el) > lead + 2 ? moves(el) : offsetOf(el) >= 0 && beside(el)));
         } else {
-          target = stops.reverse().find((el) => offsetOf(el) < MD_TOC_JUMP_MARGIN - 2 && moves(el));
+          target = stops.reverse().find((el) => offsetOf(el) < lead - 2 && moves(el));
         }
-        if (!target) return; // already at the first / last change: stay put
+        if (!target) return false; // already at the first / last change: stay put
 
         const from = richDiffViewer.scrollTop;
         mdJumpLast = target;
         mdJumpShown = new Set();
-        mdJumpLastScroll = mdScrollTo(target, false);
+        richDiffViewer.scrollTop = mdJumpLastScroll = mdScrollTopFor(target, lead);
         // A piece of the change in sight on each side will do to begin with -- if the page moved at all.
         if (Math.abs(richDiffViewer.scrollTop - from) < 2 || mdAside(target).some((side) => side.spots.length && !side.spots.some(side.shows))) mdShowAside(target);
+        return true;
       }
 
       // Beside what a wide table or a long line of code shows, a change would still not be on the
@@ -13563,7 +13824,10 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         if (!need.length) return false;
         const into = (x, r) => Math.max(r[0], Math.min(r[1], x));
         const both = [Math.max(...need.map((r) => r[0])), Math.min(...need.map((r) => r[1]))], x = into(sides[want.findIndex(Boolean)].box.scrollLeft, both);
-        sides.forEach(({ box }, k) => { box.scrollLeft = both[0] <= both[1] ? x : into(box.scrollLeft, want[k]); });
+        sides.forEach(({ box }, k) => {
+          if (!mdSlid.has(box)) mdSlid.set(box, box.scrollLeft);
+          box.scrollLeft = both[0] <= both[1] ? x : into(box.scrollLeft, want[k]);
+        });
         note();
         return true;
       }
@@ -13578,6 +13842,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       let htmlJumpLastY = null;       // y (in scroll-area coordinates) of the stop we landed on
       let htmlJumpLastScroll = -1;
       function resetHtmlJumpState() {
+        htmlGlide.rest();
         htmlJumpReq += 1;             // also drops replies still in flight
         htmlJumpLastY = null;
         htmlJumpDoor = null;
@@ -13587,7 +13852,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       // Ask the given frames for their stops. Resolves with a Map frame -> reply once every
       // frame has answered, or after 800 ms with whatever arrived (a frame that is still
       // loading, or whose script broke, must not freeze the button).
-      function htmlJumpCollect(frames) {
+      function htmlJumpCollect(frames, type = 'stops', more = {}, ms = 800) {
         const req = ++htmlJumpReq;
         return new Promise((resolve) => {
           const got = new Map();
@@ -13599,16 +13864,16 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
           };
           const onMsg = (e) => {
             const d = e.data;
-            if (!d || d.__htmlJump !== true || d.type !== 'stops' || d.req !== req) return;
+            if (!d || d.__htmlJump !== true || d.type !== type || d.req !== req) return;
             const f = frames.find((fr) => fr.contentWindow === e.source);
             if (!f) return;
             got.set(f, d);
             if (got.size === frames.length) done();
           };
           window.addEventListener('message', onMsg);
-          timer = setTimeout(done, 800);
+          timer = setTimeout(done, ms);
           frames.forEach((f) => {
-            try { f.contentWindow.postMessage({ __htmlJump: true, type: 'stops', req, view: htmlSplitContainer.clientHeight }, '*'); } catch (err) {}
+            try { f.contentWindow.postMessage({ __htmlJump: true, type, req, view: htmlSplitContainer.clientHeight, ...more }, '*'); } catch (err) {}
           });
         });
       }
@@ -13651,7 +13916,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       // wrapping round, the same as the Markdown View). `offOf` turns a frame's y into the
       // scroll area's, `pos` is the current scroll position.
       let htmlJumpDoor = null;        // { frame, y } of the part the last jump opened, while in it
-      async function htmlJumpStep(frames, offOf, posOf, dir) {
+      async function htmlJumpStep(frames, offOf, posOf, lead, dir, still) { // still: the last step moved nothing
         const exact = (s) => s.door || s.cut;
         const from = (list, y, slack) => dir === 'next'
           ? list.filter((s) => s.y > y + (exact(s) ? 1e-7 : slack)).sort((a, b) => a.y - b.y)[0]
@@ -13661,7 +13926,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         let got = await htmlJumpCollect(frames);
         if (!got.size) return null;
         // Unmoved since the last jump: go on from that stop, wherever on screen it ended up.
-        const parked = htmlJumpLastY !== null && Math.abs(posOf(got) - htmlJumpLastScroll) < 2;
+        const pos = posOf(got), parked = still || (htmlJumpLastY !== null && Math.abs(pos - htmlJumpLastScroll) < 2);
         const door = parked ? htmlJumpDoor : null;
         let stop = door ? from(marks(got, (inside) => inside), htmlJumpLastY, 4) : null;
         const further = () => {
@@ -13671,8 +13936,10 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
           const all = marks(got, (inside) => !door || !inside).filter((s) => !seen.some((o) => Math.abs(o.y - s.y) < 4)).concat(doors);
           const r = door && got.get(door.frame);
           if (door) return from(all, r && r.door !== null ? r.door + offOf(door.frame) : door.y, 0);
-          // Otherwise from the line MD_TOC_JUMP_MARGIN below the top, where a target lands.
-          return parked ? from(all, htmlJumpLastY, 4) : from(all, posOf(got) + MD_TOC_JUMP_MARGIN, 2);
+          if (parked) return from(all, htmlJumpLastY, 4);
+          // Otherwise from the line where a target lands. What stands above it is in sight and passed, unless it is closed or cut off.
+          const line = pos + lead;
+          return dir === 'next' ? from(all.filter((s) => exact(s) || s.y > line + 2), pos - 1, 0) : from(all, line, 2);
         };
         if (!stop) {
           stop = further();
@@ -13694,7 +13961,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         if (stop.door) htmlJumpDoor = { frame: stop.door.frame, y: stop.y };
         else if (!door || !stop.inside) htmlJumpDoor = null;
         htmlJumpLastY = y;
-        return { top, key: to ? undefined : stop.at.key };
+        return { top, pos, key: to ? undefined : stop.at.key, got };
       }
 
       // Opening a part takes a moment: presses in quick succession are taken one after another.
@@ -13703,24 +13970,87 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         htmlJumpTurn = htmlJumpTurn.then(() => htmlJumpGo(dir)).catch((err) => console.error(err));
         return htmlJumpTurn;
       }
+      const htmlGlide = glide(() => htmlSplitContainer.scrollTop, (y) => { htmlSplitContainer.scrollTop = y; }, () => htmlSplitContainer.clientHeight);
       async function htmlJumpGo(dir) {
-        if (htmlSplitActive) {
-          // Split: the container scrolls (the frames are as tall as their content), and the two
-          // panes each hold only their own side of a change, so both are asked and merged.
-          const frames = [htmlDiffFrameLeft, htmlDiffFrameRight];
-          const offOf = (f) => f.getBoundingClientRect().top - htmlSplitContainer.getBoundingClientRect().top + htmlSplitContainer.scrollTop;
-          const to = await htmlJumpStep(frames, offOf, () => htmlSplitContainer.scrollTop, dir);
-          if (!htmlSplitActive || to === null) return;
-          const max = Math.max(0, htmlSplitContainer.scrollHeight - htmlSplitContainer.clientHeight);
-          htmlSplitContainer.scrollTop = Math.max(0, Math.min(max, to.top - MD_TOC_JUMP_MARGIN));
-          htmlJumpLastScroll = htmlSplitContainer.scrollTop;
-          return;
-        }
+        // Split: the container scrolls (the frames are as tall as their content), and the two
+        // panes each hold only their own side of a change, so both are asked and merged.
         // Inline: the frame scrolls itself, so only it knows the position; the scroll is
         // done inside it too (ANCHOR_SCRIPT), which says the next time where that came to rest.
-        const to = await htmlJumpStep([htmlDiffFrame], () => 0, (got) => { const r = got.get(htmlDiffFrame); if (r.landed !== null) htmlJumpLastScroll = r.landed; return r.scrollY; }, dir);
-        if (htmlSplitActive || to === null) return;
-        try { htmlDiffFrame.contentWindow.postMessage({ __htmlJump: true, type: 'scrollTo', y: to.top, key: to.key }, '*'); } catch (err) {}
+        const split = htmlSplitActive, box = htmlSplitContainer, frames = split ? [htmlDiffFrameLeft, htmlDiffFrameRight] : [htmlDiffFrame];
+        const lead = jumpLead(split ? box.clientHeight : htmlDiffFrame.clientHeight);
+        const offOf = (f) => (split ? f.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop : 0);
+        const posOf = (got) => {
+          if (split) return htmlGlide.heading();
+          const r = got.get(htmlDiffFrame);
+          if (r.landed !== null) htmlJumpLastScroll = r.landed;
+          return r.scrollY;
+        };
+        // At the end of a page nothing scrolls any more, and what is left is all in sight: on to what shows something new.
+        let to = null, top;
+        do {
+          to = await htmlJumpStep(frames, offOf, posOf, lead, dir, to !== null);
+          if (htmlSplitActive !== split) return;
+          if (to === null) { nod(dir); return; }
+          const last = split ? Math.max(0, box.scrollHeight - box.clientHeight) : to.key === undefined ? Infinity : to.got.get(htmlDiffFrame).last;
+          top = Math.max(0, Math.min(last, to.top - lead));
+        } while (to.key !== undefined && Math.abs(top - to.pos) < 2);
+        if (split) {
+          htmlGlide.go(top, box.scrollTop);
+          htmlJumpLastScroll = top;
+        } else {
+          try { htmlDiffFrame.contentWindow.postMessage({ __htmlJump: true, type: 'scrollTo', y: top, key: to.key }, '*'); } catch (err) {}
+        }
+      }
+
+      // ---- Where the reader is, in the HTML View ----
+      const shownPanes = () => (htmlSplitActive ? [htmlDiffFrameRight, htmlDiffFrameLeft] : [htmlDiffFrame]);
+      const htmlLead = () => jumpLead((htmlSplitActive ? htmlSplitContainer : htmlDiffFrame).clientHeight);
+      // Note it, before the view goes. Side by side both are asked: what one of them lacks is a gap there.
+      let placing = false; // the view on screen does not stand there yet
+      async function keepHtmlPlace() {
+        if (richViewMode !== 'html' || !htmlDiffedDocs || placing) return;
+        const { of } = htmlDiffedDocs, box = htmlSplitContainer, lead = htmlLead();
+        htmlGlide.rest();
+        const top = htmlSplitActive && box.scrollTop < 1;
+        const got = top ? new Map() : await htmlJumpCollect(shownPanes(), 'where', { lead, line: htmlSplitActive ? box.scrollTop + lead : undefined }, 150);
+        const at = shownPanes().map((f) => got.get(f) && got.get(f).at).filter(Boolean).sort((x, y) => x.past - y.past)[0];
+        keepPlace('html', of, at || null);
+      }
+      const until = async (good) => { for (let ms = 8; !good(); ms = Math.min(150, ms * 1.05)) await pause(ms); };
+      const htmlLoaded = () => shownPanes().every((f) => f.dataset.ready || f.dataset.here);
+      // Done once the pages just put in are there, with their marks and level, and stand where the reader was.
+      async function htmlDrawn(over) {
+        const turn = paneTurn, split = htmlSplitActive, box = htmlSplitContainer, panes = shownPanes(), lead = htmlLead(), at = over ? placeFor('html', htmlDiffedDocs.of) : null;
+        const gone = () => paneTurn !== turn || !isRichDiffView || richViewMode !== 'html';
+        placing = true;
+        try {
+          if (split && over && !at) box.scrollTop = 0;
+          await pause(0); // who draws it says so after
+          await until(() => gone() || htmlLoaded());
+          if (gone()) return;
+          await htmlJumpCollect(panes, 'place', { at, lead, go: !split }, 5000);
+          if (gone() || !split) return;
+          await until(() => gone() || htmlLevel);
+          if (gone() || !at) return;
+          const got = await htmlJumpCollect(panes, 'place', { at, lead });
+          const said = panes.map((f) => got.get(f)).filter(Boolean), y = said.map((r) => r.y).find((v) => typeof v === 'number');
+          if (!gone() && y !== undefined && !said.some((r) => r.touched)) box.scrollTop = y - lead; // unless the reader has gone on meanwhile
+        } finally { if (paneTurn === turn) placing = false; }
+      }
+      // put() draws an HTML View. It comes up beneath what is on screen; in the very panes that are on screen,
+      // while that is held -- which a page with scripts can only be for as long as it loads. A page that waits
+      // for its pictures is shown as far as it is.
+      async function showHtml(put) {
+        const inPlace = richViewMode === 'html' && htmlSplitActive === !viewInline.html, till = (ms) => { const end = Date.now() + ms; return () => !placing || Date.now() > end; };
+        if (inPlace) return crossOver(async () => {
+          if (put() === false) return;
+          const over = till(400);
+          await until(() => over() || (crossing && crossing.length) || (htmlDiffedDocs.live && htmlLoaded()));
+          clearAway(); // it was closed before its turn came, and lies under the code
+        });
+        try { if (put() === false) return; } catch (err) { clearAway(); throw err; }
+        await until(till(1200));
+        if (leaving) await crossOver(clearAway);
       }
 
       // Follow the container's scroll and treat the heading currently straddling the
@@ -13819,7 +14149,11 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         scheduleMdTocHighlight();
       }
 
+      let mdTocFolding = null;
       mdTocFoldBtn.addEventListener('click', () => {
+        mdToc.classList.add('folding');
+        clearTimeout(mdTocFolding);
+        mdTocFolding = setTimeout(() => mdToc.classList.remove('folding'), 200); // the edge has arrived; dragged, it follows the pointer
         mdTocCollapsed = !mdTocCollapsed;
         mdToc.classList.toggle('collapsed', mdTocCollapsed);
         mdTocFoldBtn.title = mdTocCollapsed ? '目次を開く' : '目次をたたむ';
@@ -14013,10 +14347,13 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       // into #htmlDiffFrame / #htmlSplitContainer according to the current mode
       // (single-column / split). This never retakes the diff either. Every single-column
       // <-> split switch only needs to call this.
-      function renderHtmlView() {
+      // over: what was on screen is left lying over it, where it stands in other panes, and the place is kept
+      function renderHtmlView(over) {
         if (htmlDiffedDocs === null) return;
+        if (leaving && leaving.els.includes(isInlineView ? htmlDiffFrame : htmlSplitContainer)) clearAway(); // needed again
         resetHtmlJumpState(); // new document or new mode: the remembered landing no longer applies
-        [htmlDiffFrame, htmlDiffFrameLeft, htmlDiffFrameRight].forEach((f) => { delete f.dataset.ready; });
+        htmlLevel = false;
+        [htmlDiffFrame, htmlDiffFrameLeft, htmlDiffFrameRight].forEach((f) => { delete f.dataset.ready; delete f.dataset.here; });
         htmlDiffedDocs.told = false;
         scheduleNoDiff();
         const split = !isInlineView;
@@ -14029,9 +14366,13 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
           // Single-column view: pour single into the single #htmlDiffFrame as before
           htmlDiffFrame.srcdoc = named(htmlDiffedDocs.single, 'after');
           htmlDiffFrame.style.display = 'block';
-          htmlSplitContainer.classList.remove('visible');
-          htmlDiffFrameLeft.removeAttribute('srcdoc');
-          htmlDiffFrameRight.removeAttribute('srcdoc');
+          const gone = () => {
+            htmlSplitContainer.classList.remove('visible');
+            htmlDiffFrameLeft.removeAttribute('srcdoc');
+            htmlDiffFrameRight.removeAttribute('srcdoc');
+            [htmlDiffFrameLeft, htmlDiffFrameRight, htmlSplitDivider].forEach((el) => { el.style.height = ''; });
+          };
+          if (over && htmlSplitContainer.classList.contains('visible')) leave([htmlSplitContainer], gone); else gone();
           // Leaving split view, so reset the subscription state, generation number, and
           // iframe height settings all back to their defaults (so no leftover margin or
           // event is left behind).
@@ -14041,8 +14382,11 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
           // Split view: does not use #htmlDiffFrame, and instead places two dedicated
           // frames (left/right) side by side. sandbox is the same as #htmlDiffFrame --
           // allow-scripts allow-popups only (allow-same-origin is not added).
-          htmlDiffFrame.style.display = 'none';
-          htmlDiffFrame.removeAttribute('srcdoc');
+          const gone = () => {
+            htmlDiffFrame.style.display = 'none';
+            htmlDiffFrame.removeAttribute('srcdoc');
+          };
+          if (over && htmlDiffFrame.hasAttribute('srcdoc')) leave([htmlDiffFrame], gone); else gone();
           htmlDiffFrameLeft.srcdoc = named(htmlDiffedDocs.left, 'before');
           htmlDiffFrameRight.srcdoc = named(htmlDiffedDocs.right, 'after');
           htmlSplitContainer.classList.add('visible');
@@ -14052,15 +14396,17 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
           // so measuring now would be meaningless).
           htmlSplitActive = true;
         }
+        htmlDrawn(over).catch((err) => console.error(err));
       }
 
       // ---- Keys go to the view ----
-      // Left on the button, Space would press it again and close the view; left in the parked editor, the
-      // keys go nowhere. Anywhere else somebody put the focus there, and it stays.
+      // Left on the button that was clicked, Space would press it again and close the view, and the other keys
+      // would do nothing; left in the parked editor, they go nowhere. Anywhere else somebody put the focus
+      // there, and it stays.
       function focusView() {
         const at = document.activeElement;
-        if (at && at !== document.body && !(at === previewBtn && !at.matches(':focus-visible')) && !diffEditorContainer.contains(at)) return;
-        const target = richViewMode !== 'html' ? richDiffViewer : htmlSplitContainer.classList.contains('visible') ? htmlDiffFrameRight : htmlDiffFrame;
+        if (at && at !== document.body && !at.matches('.toolbar .btn:not(:focus-visible)') && !diffEditorContainer.contains(at)) return;
+        const target = richViewMode !== 'html' ? richDiffViewer : htmlSplitActive ? htmlDiffFrameRight : htmlDiffFrame;
         target.focus({ preventScroll: true });
       }
 
@@ -14108,10 +14454,13 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       function openMarkdownView() {
         htmlRenderSeq++; // an HTML View still being made must not come up over this one
         try {
+          keepMdPlace();
+          clearAway();
           // Before drawing, so the render reads this view's own inline/split answer.
           applyViewInline('markdown');
           const bText = beforeModel.getValue();
           const aText = afterModel.getValue();
+          mdOf = [bText, aText];
 
           const missing = [['marked', window.marked], ['dompurify', window.DOMPurify]].filter(([, lib]) => !lib).map(([name]) => name);
           if (missing.length) {
@@ -14152,6 +14501,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
           previewBtn.classList.add('active');
           isRichDiffView = true;
           richViewMode = 'markdown';
+          goToMdPlace();
           updateJumpControlsVisibility();
           saveAutoSave();
           focusView();
@@ -14162,27 +14512,47 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         }
       }
 
+      // In the place of what is on screen, unless something else has been asked for by then.
+      function openMarkdownNext() {
+        const seq = ++htmlRenderSeq;
+        return crossOver(() => { if (seq === htmlRenderSeq) openMarkdownView(); });
+      }
+
       // ---- Open the HTML View (ported rich-html-diff engine) ----
-      let htmlRenderSeq = 0;
+      let htmlRenderSeq = 0; // goes up with every view asked for, closed or dropped
       // The return value is "whether it opened". This exists so that when re-opening fails
       // (e.g. because a swap left AFTER with no elements), the caller can clean up so the
       // previous render does not linger. When opening from the button, the return value can
       // be ignored.
-      // A large page holds everything up for seconds: say so first, and let that be painted.
+      // A large page holds everything up for seconds: say so first, and let that be painted. Of another one
+      // it is said once it takes long (a style sheet that is slow to come).
       const BUSY_CHARS = 300000;
-      let busy = 0;
-      const showBusy = (n) => { busy += n; document.getElementById('busyNote').hidden = !busy; };
+      let busy = 0, busyTimer = null;
+      function showBusy(n, large) {
+        const say = () => { document.getElementById('busyNote').hidden = !busy; };
+        busy += n;
+        clearTimeout(busyTimer);
+        if (large || !busy) say(); else busyTimer = setTimeout(say, 600);
+      }
       // (A hidden tab draws no frames, hence the timer.)
       const painted = () => new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(done)); setTimeout(done, 200); });
+      let makingHtml = 0; // Inline / Split pressed meanwhile is meant for the view to come
       async function openHtmlView() {
-        if (beforeModel.getValueLength() + afterModel.getValueLength() <= BUSY_CHARS) return drawHtmlView();
-        const seq = ++htmlRenderSeq;
-        showBusy(1);
+        const large = beforeModel.getValueLength() + afterModel.getValueLength() > BUSY_CHARS;
+        makingHtml += 1;
+        showBusy(1, large);
         try {
-          await painted();
-          if (seq !== htmlRenderSeq) return; // closed or asked anew meanwhile
+          if (large) {
+            const seq = ++htmlRenderSeq;
+            await painted();
+            if (seq !== htmlRenderSeq) return; // closed or asked anew meanwhile
+          }
           return await drawHtmlView();
-        } finally { showBusy(-1); }
+        } finally {
+          makingHtml -= 1;
+          markLayout();
+          showBusy(-1);
+        }
       }
       async function drawHtmlView() {
         const bText = beforeModel.getValue();
@@ -14197,7 +14567,6 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
           showToast('⚠️ HTML として解釈できる要素がありません');
           return false;
         }
-        applyViewInline('html');
 
         try {
           // Async because rendering involves a wait. On consecutive clicks, only the last request is reflected.
@@ -14207,46 +14576,60 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
           // Typed into, pasted or swapped while it was being made: made anew from what is there now.
           if (beforeModel.getValue() !== bText || afterModel.getValue() !== aText) {
             if (previewModeFor(beforeModel.getValue(), afterModel.getValue()) === 'html') return openHtmlView();
-            openMarkdownView();
+            await openMarkdownNext();
             return richViewMode === 'markdown';
           }
-          // Keep the three variants (single-column/before/after) exactly once here. Every
-          // single-column <-> split switch only has renderHtmlView reuse this -- execution
-          // never comes back here.
-          docs.of = [bText, aText];
-          htmlDiffedDocs = docs;
-          // The number of passes height alignment needs to "process deeper flows first".
-          // The value buildHtmlDiffOutput brought back as markHtmlSyncIndex's return
-          // value.
-          htmlSyncMaxDepth = docs.maxFlowDepth || 0;
-          renderHtmlView();
-
+          await keepHtmlPlace(); // of the one on screen, if there is one
+          let mine = false;
+          await showHtml(() => {
+            mine = seq === htmlRenderSeq;
+            if (mine) putHtmlView(docs, [bText, aText]);
+            return mine;
+          });
+          return mine || undefined;
+        } catch (error) {
+          console.error("HTML View Render Error:", error);
+          clearAway();
+          restoreMonacoView();
+          showToast('⚠️ HTML Viewの生成に失敗しました');
+          return false;
+        }
+      }
+      // In the place of whatever is on screen.
+      function putHtmlView(docs, of) {
+        keepMdPlace();
+        // Before drawing, so the render reads this view's own inline/split answer.
+        applyViewInline('html');
+        // Keep the three variants (single-column/before/after) exactly once here. Every
+        // single-column <-> split switch only has renderHtmlView reuse this -- execution
+        // never comes back here.
+        docs.of = of;
+        htmlDiffedDocs = docs;
+        // The number of passes height alignment needs to "process deeper flows first".
+        // The value buildHtmlDiffOutput brought back as markHtmlSyncIndex's return
+        // value.
+        htmlSyncMaxDepth = docs.maxFlowDepth || 0;
+        if (richViewMode === 'markdown') leave([richDiffViewer], () => {
+          richDiffViewer.style.display = 'none';
+          hideMdToc();
+          mdResizers.forEach(r => r.style.display = 'none');
+        });
+        else if (!richViewMode) leave([diffEditorContainer, changeActionsContainer], () => {
           // Instead of hiding the Monaco editor with display: none, park it off-screen with absolute positioning
           diffEditorContainer.style.position = 'absolute';
           diffEditorContainer.style.left = '-9999px';
           diffEditorContainer.style.visibility = 'hidden';
           diffEditorContainer.inert = true; // parked, not gone: Tab must not reach it
-
           changeActionsContainer.style.display = 'none';
-          richDiffViewer.style.display = 'none';
-          hideMdToc(); // Also clear the TOC when moving straight from the Markdown View to the HTML View
-          mdResizers.forEach(r => r.style.display = 'none');
-          // The display of htmlDiffFrame / htmlSplitContainer has already been set by
-          // renderHtmlView to match the current mode
+        });
+        renderHtmlView(true);
 
-          previewBtn.classList.add('active');
-          isRichDiffView = true;
-          richViewMode = 'html';
-          updateJumpControlsVisibility();
-          saveAutoSave();
-          focusView();
-          return true;
-        } catch (error) {
-          console.error("HTML View Render Error:", error);
-          restoreMonacoView();
-          showToast('⚠️ HTML Viewの生成に失敗しました');
-          return false;
-        }
+        previewBtn.classList.add('active');
+        isRichDiffView = true;
+        richViewMode = 'html';
+        updateJumpControlsVisibility();
+        saveAutoSave();
+        focusView();
       }
 
       // One button for both rich views. A full HTML document goes to the HTML View (its own
@@ -14269,23 +14652,30 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       window.previewModeFor = previewModeFor; // exposed so the checks can probe the rule directly
 
       let openedFrom = null; // the editor somebody was typing in when the view was opened
+      let closing = null; // pressed again meanwhile, it opens
       function togglePreview() {
+        if (closing) return closing.then(togglePreview);
         if (isRichDiffView) {
-          restoreMonacoView();
-          if (openedFrom) openedFrom.focus();
-          openedFrom = null;
-          return;
+          htmlRenderSeq++; // nor must one still being made come up again
+          return closing = keepHtmlPlace().then(() => crossOver(() => {
+            if (!isRichDiffView) return;
+            restoreMonacoView();
+            if (openedFrom) openedFrom.focus();
+            openedFrom = null;
+          })).finally(() => { closing = null; });
         }
         openedFrom = [diffOrig, diffMod].find((editor) => editor.hasTextFocus()) || null;
         dropStaleLanguage();
-        if (previewModeFor(beforeModel.getValue(), afterModel.getValue()) === 'html') openHtmlView();
-        else openMarkdownView();
+        if (previewModeFor(beforeModel.getValue(), afterModel.getValue()) === 'html') return openHtmlView();
+        return openMarkdownNext();
       }
       richView.openMarkdown = openMarkdownView;
+      richView.nextMarkdown = openMarkdownNext;
       richView.openHtml = openHtmlView;
       // Closing from outside also drops an HTML View that is still being made.
       richView.close = () => { htmlRenderSeq++; openedFrom = null; restoreMonacoView(); };
       richView.cancel = () => { htmlRenderSeq++; };
+      richView.keep = keepHtmlPlace;
       previewBtn.addEventListener('click', togglePreview);
 
       // Option+T (Mac) / Alt+T. e.code, not e.key: Option+T types "\u2020" on a Mac. Capture phase
@@ -14303,8 +14693,11 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       window.addEventListener('message', (e) => {
         const d = e.data;
         if (!d || !fromPane(e)) return;
-        if (d.__htmlKey === 'togglePreview') togglePreview();
-        else if ((d.__htmlKey === 'pageDown' || d.__htmlKey === 'pageUp') && htmlSplitContainer.classList.contains('visible')) {
+        if (d.__htmlJump === true && d.type === 'here') {
+          shownPanes().forEach((f) => { if (f.contentWindow === e.source) f.dataset.here = '1'; });
+          scheduleHtmlRealign();
+        } else if (d.__htmlKey === 'togglePreview') togglePreview();
+        else if ((d.__htmlKey === 'pageDown' || d.__htmlKey === 'pageUp') && htmlSplitActive) {
           htmlSplitContainer.scrollBy({ top: (d.__htmlKey === 'pageUp' ? -0.875 : 0.875) * htmlSplitContainer.clientHeight, behavior: 'smooth' });
         }
       });
@@ -14321,12 +14714,12 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         });
         document.body.appendChild(tip);
         let timer = null;
-        const hide = () => { clearTimeout(timer); tip.classList.remove('visible'); };
+        const hide = () => { clearTimeout(timer); tip.classList.remove('shown'); };
         const show = () => {
           clearTimeout(timer);
           timer = setTimeout(() => {
             const r = previewBtn.getBoundingClientRect();
-            tip.classList.add('visible');
+            tip.classList.add('shown');
             const w = tip.offsetWidth;
             tip.style.top = (r.bottom + 6) + 'px';
             tip.style.left = Math.max(4, Math.min(window.innerWidth - w - 4, r.left + r.width / 2 - w / 2)) + 'px';
@@ -14347,8 +14740,8 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         // the diff itself, so call openMarkdownView / openHtmlView, which amounts to
         // re-opening (both are built so that calling them again while already open is
         // fine).
-        if (!isRichDiffView) return;
-        if (richViewMode === 'markdown') openMarkdownView();
+        if (!isRichDiffView || closing) return;
+        if (richViewMode === 'markdown') openMarkdownNext();
         // The swap can leave the AFTER side with no elements (e.g. swapping a diff that
         // was a wholesale addition). In that case the HTML View cannot be re-opened, so
         // fall back to Monaco without leaving the old render behind.
@@ -14392,27 +14785,24 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
 
       function closeSettings(){
         if (!settingsPanel) return;
-        settingsPanel.style.display = 'none';
+        settingsPanel.classList.remove('shown');
         if (settingsBtn) settingsBtn.setAttribute('aria-expanded', 'false');
       }
 
       function openSettings(){
         if (!settingsPanel || !settingsBtn) return;
         syncSettingsPanel();
-        settingsPanel.style.visibility = 'hidden';
-        settingsPanel.style.display = 'block';
-        const b = settingsBtn.getBoundingClientRect();
-        const r = settingsPanel.getBoundingClientRect();
-        settingsPanel.style.left = Math.max(8, Math.min(b.right - r.width, window.innerWidth - r.width - 8)) + 'px';
-        settingsPanel.style.top = (b.bottom + 6) + 'px';
-        settingsPanel.style.visibility = '';
+        settingsPanel.classList.add('shown');
+        const b = settingsBtn.getBoundingClientRect(), wide = settingsPanel.offsetWidth;
+        settingsPanel.style.left = Math.max(8, Math.min(b.right - wide, window.innerWidth - wide - 8)) + 'px';
+        settingsPanel.style.top = (document.querySelector('.toolbar').getBoundingClientRect().bottom + 6) + 'px';
         settingsBtn.setAttribute('aria-expanded', 'true');
       }
 
       if (settingsBtn && settingsPanel){
         settingsBtn.addEventListener('click', (e) => {
           e.stopPropagation();
-          if (settingsPanel.style.display === 'block') closeSettings(); else openSettings();
+          if (settingsPanel.classList.contains('shown')) closeSettings(); else openSettings();
         });
         for (const k of VIEW_KEYS){
           const group = settingsGroups && settingsGroups[k];
@@ -14422,7 +14812,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
           });
         }
         document.addEventListener('mousedown', (e) => {
-          if (settingsPanel.style.display !== 'block') return;
+          if (!settingsPanel.classList.contains('shown')) return;
           if (settingsPanel.contains(e.target) || settingsBtn.contains(e.target)) return;
           closeSettings();
         }, true);
@@ -14434,33 +14824,41 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       // Put isInlineView and the toolbar where the given view left them. Called when
       // switching views, so each one keeps its own answer; deliberately does not redraw a
       // Rich View, since the caller is about to draw it anyway.
+      // (In one column Monaco keeps the left side from wrapping, and does not take that back afterwards.)
+      function layCodeView(){
+        if (typeof diffEditor === 'undefined' || !diffEditor) return;
+        diffEditor.updateOptions({ renderSideBySide: !isInlineView });
+        if (!isInlineView) diffOrig.updateOptions({ wordWrapOverride1: 'inherit', wordWrapOverride2: 'inherit' });
+      }
+      function markLayout(inline = isInlineView){
+        inlineViewBtn.classList.toggle('active', inline);
+        splitViewBtn.classList.toggle('active', !inline);
+      }
       function applyViewInline(key){
         isInlineView = !!viewInline[key];
-        inlineViewBtn.classList.toggle('active', isInlineView);
-        splitViewBtn.classList.toggle('active', !isInlineView);
-        if (typeof diffEditor !== 'undefined' && diffEditor) {
-          diffEditor.updateOptions({ renderSideBySide: !isInlineView });
-        }
+        markLayout();
+        if (key === 'text') layCodeView();
         syncSettingsPanel();
       }
 
       // The toolbar moves the view you are looking at, and only for this session.
       function setViewMode(inline) {
+        if (makingHtml && richViewMode !== 'html') { viewInline.html = inline; return markLayout(inline); }
         viewInline[currentViewKey()] = inline;
-        if (isInlineView === inline) return;
-        isInlineView = inline;
-        inlineViewBtn.classList.toggle('active', isInlineView);
-        splitViewBtn.classList.toggle('active', !isInlineView);
-
-        diffEditor.updateOptions({ renderSideBySide: !isInlineView });
-        updateJumpControlsVisibility();
-        updatePlaceholders(); rebuildChangeActions();
-
+        if (isInlineView === inline && !crossing) return;
+        const lay = (key) => { applyViewInline(key); updateJumpControlsVisibility(); updatePlaceholders(); rebuildChangeActions(); };
         // If the Markdown View / HTML View is open, match its single-column <-> split
-        // state as well (the diff is not retaken).
-        if (richViewMode === 'markdown') renderMarkdownView();
-        else if (richViewMode === 'html') renderHtmlView();
-        if (richViewMode) focusView(); // the frame that had it may be gone
+        // state as well (the diff is not retaken). The frame that had the focus may be gone then.
+        if (richViewMode === 'html') return keepHtmlPlace().then(() => {
+          if (richViewMode === 'html' && isInlineView !== viewInline.html) return showHtml(() => { lay('html'); renderHtmlView(true); focusView(); });
+        });
+        return crossOver(() => {
+          const key = currentViewKey();
+          if (key === 'html' || isInlineView === viewInline[key]) return;
+          keepMdPlace();
+          lay(key);
+          if (key === 'markdown') { renderMarkdownView(); goToMdPlace(); focusView(); }
+        });
       }
 
       // The panel sets where a view will start. The view on screen is left exactly where it
@@ -14513,12 +14911,12 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         }
         if (!diffEditor) return; const changes = diffEditor.getLineChanges(); if (!changes || changes.length === 0) return;
         const modifiedEditor = diffEditor.getModifiedEditor(); const currentLine = modifiedEditor.getPosition().lineNumber;
-        let target;
+        // What went from the very top stands at line 0. Right after the text was replaced the changes are still those of the old one.
+        const lines = changes.map((c) => Math.min(afterModel.getLineCount(), Math.max(1, c.modifiedStartLineNumber)));
         // No wrapping round at either end: past the last change, next stays where it is.
-        if(dir === 'next') target = changes.find(c => c.modifiedStartLineNumber > currentLine);
-        else { const prevs = changes.filter(c => c.modifiedStartLineNumber < currentLine); target = prevs[prevs.length - 1]; }
-        if (!target) return;
-        modifiedEditor.revealLineInCenter(target.modifiedStartLineNumber); modifiedEditor.setPosition({ lineNumber: target.modifiedStartLineNumber, column: 1 }); modifiedEditor.focus();
+        const line = dir === 'next' ? lines.find((l) => l > currentLine) : lines.filter((l) => l < currentLine).pop();
+        if (!line) return nod(dir);
+        modifiedEditor.revealLineInCenter(line); modifiedEditor.setPosition({ lineNumber: line, column: 1 }); modifiedEditor.focus();
       };
       document.getElementById('nextDiffBtn').addEventListener('click', () => jump('next')); document.getElementById('prevDiffBtn').addEventListener('click', () => jump('prev'));
 
@@ -14530,8 +14928,8 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       let leaveTimer = null;
       const filesDragged = (e) => !ownDrag && !!e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files');
       const sideAt = (x) => (x < window.innerWidth / 2 ? 'before' : 'after');
-      const showDropZones = () => { clearTimeout(leaveTimer); dropZones.classList.add('show'); };
-      const hideDropZones = () => { clearTimeout(leaveTimer); dropZones.classList.remove('show'); Array.from(dropZones.children).forEach((z) => z.classList.remove('over')); };
+      const showDropZones = () => { clearTimeout(leaveTimer); dropZones.classList.add('shown'); };
+      const hideDropZones = () => { clearTimeout(leaveTimer); dropZones.classList.remove('shown'); Array.from(dropZones.children).forEach((z) => z.classList.remove('over')); };
       window.addEventListener('dragstart', () => { ownDrag = true; }, true);
       ['dragend', 'pointermove', 'pointerdown'].forEach((type) => window.addEventListener(type, () => { ownDrag = false; }, true)); // no pointer moves while something is dragged
       ['dragenter', 'dragover'].forEach((type) => window.addEventListener(type, (e) => {
@@ -14573,14 +14971,14 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         if (read.length === 2) read.sort((x, y) => x.file.lastModified - y.file.lastModified);
         const sides = read.length === 2 ? ['before', 'after'] : [side];
         const was = takeState();
-        closeView();
+        if (was.view) cancelViewSoon(); else closeView();
         const models = { before: beforeModel, after: afterModel };
         read.forEach((r, i) => models[sides[i]].setValue(r.decoded.text)); // an edit like typing, not the tool's own filling
         const lang = langOfName(read[read.length - 1].file.name);
         if (lang) setLanguage(lang, bothTexts()); else dropStaleLanguage();
         updatePlaceholders();
         saveAutoSave();
-        if (was.view) togglePreview();
+        if (was.view) redrawView(previewModeFor(beforeModel.getValue(), afterModel.getValue()));
 
         const names = read.map((r) => r.file.name);
         const notes = new Set();
@@ -14604,16 +15002,10 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       // When ?token= is absent, the behavior is left completely unchanged from before.
       if (new URLSearchParams(window.location.search).get('token')) {
         loadFromServer();
-        // Copy Diff URL builds "the URL of the page currently being viewed + its
-        // contents". A page opened via the CLI runs on a one-off port, and once the server
-        // stops the link's destination disappears. This would hand out URLs the recipient
-        // cannot open, so hide it.
-        const share = document.getElementById('shareBtn');
-        if (share) share.style.display = 'none';
       } else if (!isSharedHash(window.location.hash)) {
         restoreAutoSave();
       }
-      setTimeout(updatePlaceholders, 150);
+      updatePlaceholders();
       window.editorBoot.done();
     }, () => window.editorBoot.fail());
 
@@ -14709,8 +15101,10 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
           bytes[i] = binary.charCodeAt(i);
         }
 
+        if (!arrived) coming(true);
         LZMA.decompress(bytes, function(result, error) {
           if (turn !== urlTurn) return;
+          coming(false);
           // Cut data can come out as a cut text without an error: then it is the JSON that fails.
           let d = null;
           try { d = !error && result ? JSON.parse(result) : null; } catch (e) {}
@@ -14725,7 +15119,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
             was.url = change.oldURL;
             const lf = (t) => t.replace(/\r\n?/g, '\n');
             if (lf(b) === lf(was.b) && lf(a) === lf(was.a)) return; // Back, or the same link again
-            closeView();
+            if (!d.m) closeView();
           }
           fillEditors(b, a, d.l);
           if (was && (was.b || was.a)) showToast('共有リンクの内容を読み込みました', { ms: 8000, action: '元に戻す', onAction: () => putState(was) });
@@ -14733,7 +15127,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
           if (d.m) {
             // For old payloads without vm, treat it as 'html' if the restored language is html, otherwise 'markdown'.
             const mode = d.vm || (d.l === 'html' ? 'html' : 'markdown');
-            openViewSoon(mode); // the saved mode as-is, not detected from the text again
+            if (isRichDiffView) redrawView(mode); else openViewSoon(mode); // the saved mode as-is, not detected from the text again
           }
         });
       } catch (e) {
@@ -14758,11 +15152,10 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
     function applyServerFile(file) {
       if (!file || !beforeModel || !afterModel) return;
 
-      // If a Rich View (Markdown/HTML) is open, fall back to Monaco's raw text display
-      // once, regardless of what view we are switching to. If only the content is swapped
-      // while it stays open, the old View stays as-is and does not reflect the new
-      // content.
-      closeView();
+      // A Rich View (Markdown/HTML) that is open stays on screen until that of the new file
+      // is drawn. It is not redrawn by itself when the text changes.
+      const shown = file.view === 'html' || file.view === 'markdown', stays = shown && isRichDiffView;
+      if (stays) cancelViewSoon(); else closeView();
       hideUndo();
 
       quietly(() => { beforeModel.setValue(file.before || ''); afterModel.setValue(file.after || ''); });
@@ -14781,10 +15174,9 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       }
       setLanguage(lang, bothTexts());
 
-      if (file.view === 'html' || file.view === 'markdown') {
-        // Same as the existing hash restoration, check isRichDiffView to avoid clicking twice.
-        openViewSoon(file.view);
-      }
+      if (stays) redrawView(file.view);
+      // Same as the existing hash restoration, check isRichDiffView to avoid clicking twice.
+      else if (shown) openViewSoon(file.view);
       // When view is 'text', open neither view and leave Monaco's raw text display as-is.
     }
 
@@ -14797,6 +15189,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       setInterval(alive, 5 * 60 * 1000);
       document.addEventListener('visibilitychange', () => { if (!document.hidden) alive(); });
 
+      coming(true);
       // Relative path only. Hit /payload.json as returned by the CLI directly (no absolute URL is used).
       fetch('/payload.json?token=' + encodeURIComponent(token))
         .then((res) => {
@@ -14841,6 +15234,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         .catch((err) => {
           // Even on failure, leave the tool usable with empty state. Just notify via toast.
           console.error('Server Load Error:', err);
+          coming(false);
           showToast('⚠️ サーバからの読み込みに失敗しました');
         });
     }
