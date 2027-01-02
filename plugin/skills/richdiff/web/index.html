@@ -12789,6 +12789,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
       let mdTocScrollBound = false; // whether the scroll subscription on #richDiffViewer is still active
       let mdTocRafQueued = false;   // flag that coalesces current-position recalculation into a single rAF
       const MD_TOC_JUMP_MARGIN = 16; // margin so the target lands a bit below the top after a click-jump
+      let mdTocLine = MD_TOC_JUMP_MARGIN; // how far below the top the last jump came to rest: what is above that is being read
 
       // Never identify ins/del by tag name alone: GFM's ~~strikethrough~~ becomes a <del> too.
       const MD_TOC_INS_SEL = 'ins[data-diff], [data-diff-block="ins"]';
@@ -13532,10 +13533,13 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         const high = (e) => e.getBoundingClientRect().height;
         const el = at && Array.from(mdBlocks('[data-sync-index="' + at.index + '"]')).filter(high).pop(); // side by side, the after side
         richDiffViewer.scrollTop = el ? mdScrollTopFor(el, lead - at.part * high(el) - at.past) : 0;
+        if (!el) mdTocLine = MD_TOC_JUMP_MARGIN;
       }
       function mdScrollTo(target) {
         const from = mdGlide.rest();
-        if (target) mdGlide.go(target === richDiffViewer ? 0 : mdScrollTopFor(target), from);
+        if (!target) return;
+        mdTocLine = MD_TOC_JUMP_MARGIN;
+        mdGlide.go(target === richDiffViewer ? 0 : mdScrollTopFor(target), from);
       }
       // A change is brought some way down the screen: what comes before it says where one is.
       const jumpLead = (high) => Math.min(120, Math.round(high * .15));
@@ -13767,6 +13771,7 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         mdJumpLast = target;
         mdJumpShown = new Set();
         richDiffViewer.scrollTop = mdJumpLastScroll = mdScrollTopFor(target, lead);
+        mdTocLine = Math.min(lead, offsetOf(target));
         // A piece of the change in sight on each side will do to begin with -- if the page moved at all.
         if (Math.abs(richDiffViewer.scrollTop - from) < 2 || mdAside(target).some((side) => side.spots.length && !side.spots.some(side.shows))) mdShowAside(target);
         return true;
@@ -14072,12 +14077,14 @@ td[data-diff-pad], th[data-diff-pad]{ background:transparent; }
         if (atBottom) {
           current = items[items.length - 1];
         } else {
-          // Align the judgment line to the position the target settles at after a click
-          // jump. Measuring from exactly the container's top edge means that right after a
-          // jump the target sits MD_TOC_JUMP_MARGIN below and does not reach the line, so
-          // the previous item stays as the current position (this used to fix itself after
-          // a small scroll).
-          const topLine = richDiffViewer.getBoundingClientRect().top + MD_TOC_JUMP_MARGIN + 1;
+          // Align the judgment line to the position the target settles at after a jump: a
+          // heading clicked here MD_TOC_JUMP_MARGIN below the top, a change an arrow led to
+          // some way further down. Measuring from exactly the container's top edge means that
+          // right after a jump the target does not reach the line, so the previous item stays
+          // as the current position (this used to fix itself after a small scroll). At the very
+          // top the first item is what is read, unless an arrow led there.
+          const line = richDiffViewer.scrollTop < 2 && mdJumpLastScroll >= 2 ? MD_TOC_JUMP_MARGIN : mdTocLine;
+          const topLine = richDiffViewer.getBoundingClientRect().top + line + 1;
           current = items[0];
           for (const item of items) {
             const target = mdTocFindTarget(item.dataset.syncIndex);
